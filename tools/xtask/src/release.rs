@@ -387,7 +387,7 @@ pub fn dist(binary: &Path, directory: &Path) -> Result<()> {
         serde_json::to_vec_pretty(&serde_json::json!({
             "version":env!("CARGO_PKG_VERSION"),"target":TARGET,"static":true,
             "binary_sha256":checksum(&binary)?,"cargo_lock_sha256":checksum(&root().join("Cargo.lock"))?,
-            "boring":"5.5.0","tokio-boring":"5.5.0","sources":sources,
+            "boring":"5.7.2","tokio-boring":"5.7.2","sources":sources,
             "pingora_vendor_manifest_sha256":audit::vendor_digest()?,
             "public_network_acceptance":"pending","fingerprint_improvement":"not_measured",
         }))?,

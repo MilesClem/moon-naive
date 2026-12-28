@@ -13,7 +13,7 @@ doctest = false
 bench = false
 
 [dependencies]
-libloading = "0.8.9"
+libloading = "0.9.1"
 tokio = { workspace = true }
 
 # The only crate in the workspace allowed to contain `unsafe`: it is the FFI

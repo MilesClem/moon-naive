@@ -141,10 +141,10 @@ fn audit_native() -> Result<()> {
             sys.insert(version.to_owned());
         }
     }
-    let expected = BTreeSet::from(["v5.5.0".to_owned()]);
+    let expected = BTreeSet::from(["v5.7.2".to_owned()]);
     check(
         boring == expected && sys == expected,
-        "native backends do not share boring/boring-sys 5.5.0",
+        "native backends do not share boring/boring-sys 5.7.2",
     )?;
     save_report(
         "native-graph",

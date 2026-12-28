@@ -20,26 +20,26 @@ pingora-core = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ff
 pingora-http = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08" }
 pingora-proxy = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08", default-features = false, features = ["boringssl"] }
 h2 = "0.4"
-quiche = { git = "https://github.com/cloudflare/quiche.git", rev = "7ccccc7b7f4bd4ec6bc70219fdbe491024f5cb0b", default-features = false, features = ["boringssl-boring-crate"] }
+quiche = { git = "https://github.com/cloudflare/quiche.git", rev = "39247d722b59b470723cc4dad51ed2bad9f63d46", default-features = false, features = ["boringssl-boring-crate"] }
 instant-acme = { git = "https://github.com/djc/instant-acme.git", rev = "1909bed8eee54d7289d64b3e9ff573ac5b272676", default-features = false, features = ["time", "x509-parser"] }
-boring = "=5.5.0"
-tokio-boring = "=5.5.0"
+boring = "=5.7.2"
+tokio-boring = "=5.7.2"
 tokio.workspace = true
 hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http.workspace = true
 http-body-util = "0.1"
 bytes = "1"
-memchr = "2.8.3"
+memchr = "2.8.4"
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
-toml = "1.2.1"
+toml = "1.2.3"
 base64 = "0.23.1"
 rustls-pki-types = "1"
 time = "=0.3.55"
 httpdate = "1"
 async-trait = "0.1"
-hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
+hickory-proto = { version = "=0.26.4", default-features = false, features = ["std"] }
 x509-parser = { version = "0.18", default-features = false }
 socket2 = { version = "=0.6.5", features = ["all"] }
 
@@ -67,9 +67,9 @@ moon-naive-core = { path = "core" }
 moon-naive-client = { path = "client" }
 moon-naive-engine = { path = "engine/bridge" }
 serde = { version = "1", features = ["derive"] }
-toml = "1.2.1"
+toml = "1.2.3"
 base64 = "0.23.1"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 hmac = "0.13.0"
 http = "1"
 serde_json = "1"

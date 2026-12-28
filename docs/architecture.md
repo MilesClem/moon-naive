@@ -102,8 +102,8 @@ the next request.
 | Dependency | Pin | Notes |
 | --- | --- | --- |
 | Pingora | `f86ffda5` (vendored patches in `vendor/pingora`) | HTTP/1.1, HTTP/2, website proxy |
-| quiche | `7ccccc7b` | QUIC and HTTP/3, BoringSSL via the `boring` crate |
-| BoringSSL | `boring`/`boring-sys` 5.5.0 | Server TLS 1.3, ECH, exporters; C/C++ by design |
+| quiche | `39247d72` | QUIC and HTTP/3, BoringSSL via the `boring` crate |
+| BoringSSL | `boring`/`boring-sys` 5.7.2 | Server TLS 1.3, ECH, exporters; C/C++ by design |
 | Chromium (NaiveProxy tree) | `engine/UPSTREAM_REVISION`, Chromium `engine/CHROMIUM_VERSION` | Client data plane (`libmoon_engine.so`), with `engine/chromium.patch` |
 | instant-acme | `1909bed8` (vendored patches in `vendor/instant-acme`) | ACME protocol |
 

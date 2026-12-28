@@ -10,7 +10,7 @@ pub const SOURCES: [(&str, &str, &str); 3] = [
     (
         "quiche",
         "https://github.com/cloudflare/quiche.git",
-        "7ccccc7b7f4bd4ec6bc70219fdbe491024f5cb0b",
+        "39247d722b59b470723cc4dad51ed2bad9f63d46",
     ),
     (
         "instant-acme",

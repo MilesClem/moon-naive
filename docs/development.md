@@ -35,8 +35,8 @@ changes. `cargo xtask vectors --check` fails if their bytes change.
 ## Dependency policy
 
 Pins are exact (`Cargo.toml`, `Cargo.lock`): Pingora `f86ffda5`, quiche
-`7ccccc7b`, instant-acme `1909bed8`, `boring`/`tokio-boring`/`boring-sys`
-5.5.0 (server only; the client's TLS is Chromium's), and the engine's
+`39247d72`, instant-acme `1909bed8`, `boring`/`tokio-boring`/`boring-sys`
+5.7.2 (server only; the client's TLS is Chromium's), and the engine's
 NaiveProxy revision in `engine/UPSTREAM_REVISION`. Production features disable
 other TLS backends;
 `cargo xtask audit-native` rejects rustls, ring, OpenSSL, aws-lc and similar

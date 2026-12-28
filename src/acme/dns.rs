@@ -506,7 +506,9 @@ mod tests {
                 reply.answers.push(Record::from_rdata(
                     Name::from_ascii("_acme-challenge.example.test.").unwrap(),
                     30,
-                    RData::TXT(TXT::new(vec!["test-".into(), "token".into()])),
+                    RData::TXT(
+                        TXT::try_new(["test-".as_bytes(), "token".as_bytes()].into_iter()).unwrap(),
+                    ),
                 ));
                 if case == 2 {
                     reply.metadata.id = reply.id.wrapping_add(1);
@@ -709,7 +711,7 @@ mod ns_fallback_tests {
             response.answers.push(Record::from_rdata(
                 query.queries[0].name.clone(),
                 30,
-                RData::TXT(TXT::new(vec!["value".into()])),
+                RData::TXT(TXT::try_new(["value".as_bytes()].into_iter()).unwrap()),
             ));
             good.send_to(&response.to_vec().unwrap(), peer)
                 .await
