@@ -358,23 +358,21 @@ impl std::error::Error for OpenError {}
 // ---------------------------------------------------------------------------
 // Engine.
 
-struct AuthContext {
+struct EngineContext {
     authenticator: Arc<dyn Authenticator>,
-}
-
-struct LogContext {
     logger: Option<Logger>,
 }
 
 struct Inner {
     api: &'static ffi::Api,
     raw: NonNull<ffi::Engine>,
-    // Referenced by the engine through raw pointers; freed after destroy.
-    auth: *mut AuthContext,
-    log: *mut LogContext,
+    // Referenced by the engine through raw pointers (auth_ctx and log_ctx);
+    // freed after destroy, which joins the engine thread and unregisters the
+    // engine's log sink.
+    ctx: *mut EngineContext,
 }
 // SAFETY: every engine entry point may be called from any thread
-// (moon_engine.h, "Threading"), and the contexts are Send + Sync.
+// (moon_engine.h, "Threading"), and EngineContext is Send + Sync.
 unsafe impl Send for Inner {}
 // SAFETY: as above.
 unsafe impl Sync for Inner {}
@@ -382,13 +380,11 @@ unsafe impl Sync for Inner {}
 impl Drop for Inner {
     fn drop(&mut self) {
         // SAFETY: `raw` came from moon_engine_create and is destroyed once.
-        // Destroy joins the engine thread, so no callback runs afterwards.
+        // Destroy joins the engine thread and unregisters this engine's log
+        // sink, so no callback runs with `ctx` afterwards.
         unsafe { (self.api.destroy)(self.raw.as_ptr()) };
         // SAFETY: created by Box::into_raw in Engine::new and no longer used.
-        drop(unsafe { Box::from_raw(self.auth) });
-        // The log context may still be referenced by Chromium's process-wide
-        // log handler, which outlives this engine: keep it alive.
-        let _ = self.log;
+        drop(unsafe { Box::from_raw(self.ctx) });
     }
 }
 
@@ -442,8 +438,11 @@ impl Engine {
             .transpose()?;
         let label = c_string(&config.exporter_label, "exporter_label")?;
         let ech = config.ech_config_list.as_deref().unwrap_or(&[]);
-        let auth = Box::into_raw(Box::new(AuthContext { authenticator }));
-        let log = Box::into_raw(Box::new(LogContext { logger }));
+        let has_logger = logger.is_some();
+        let ctx = Box::into_raw(Box::new(EngineContext {
+            authenticator,
+            logger,
+        }));
         let raw_config = ffi::Config {
             abi_version: ABI_VERSION,
             server_name: server_name.as_ptr(),
@@ -462,21 +461,28 @@ impl Engine {
             quic_idle_timeout_secs: u32::try_from(config.quic_idle_timeout.as_secs())
                 .unwrap_or(u32::MAX)
                 .max(1),
-            auth_ctx: auth.cast(),
+            auth_ctx: ctx.cast(),
             authorize: Some(authorize_trampoline),
             verify: Some(verify_trampoline),
-            log_ctx: log.cast(),
-            log: Some(log_trampoline),
+            log_ctx: if has_logger {
+                ctx.cast()
+            } else {
+                std::ptr::null_mut()
+            },
+            log: if has_logger {
+                Some(log_trampoline)
+            } else {
+                None
+            },
         };
         let mut error = [0 as c_char; 512];
         // SAFETY: all pointers are valid for the duration of the call; the
         // engine copies every string and the ECH list before returning.
         let raw = unsafe { (api.create)(&raw_config, error.as_mut_ptr(), error.len()) };
         let Some(raw) = NonNull::new(raw) else {
-            // SAFETY: the engine did not keep the contexts.
-            drop(unsafe { Box::from_raw(auth) });
-            // SAFETY: as above.
-            drop(unsafe { Box::from_raw(log) });
+            // SAFETY: moon_engine_create unregisters the log sink before
+            // returning NULL, so the engine does not retain `ctx`.
+            drop(unsafe { Box::from_raw(ctx) });
             // SAFETY: the engine NUL-terminates the message within capacity.
             let message = unsafe { std::ffi::CStr::from_ptr(error.as_ptr()) };
             return Err(format!(
@@ -485,12 +491,7 @@ impl Engine {
             ));
         };
         Ok(Self {
-            inner: Arc::new(Inner {
-                api,
-                raw,
-                auth,
-                log,
-            }),
+            inner: Arc::new(Inner { api, raw, ctx }),
         })
     }
 
@@ -820,11 +821,19 @@ unsafe extern "C" fn authorize_trampoline(
     out_len: *mut usize,
 ) -> c_int {
     guard(-1, || {
-        // SAFETY: the engine passes the auth context, a valid binding, the
+        if ctx.is_null()
+            || raw.is_null()
+            || out.is_null()
+            || out_len.is_null()
+            || (authority_len > 0 && authority.is_null())
+        {
+            return -1;
+        }
+        // SAFETY: the engine passes the engine context, a valid binding, the
         // authority bytes and an output buffer of out_cap bytes.
         let (context, raw, authority) = unsafe {
             (
-                &*ctx.cast::<AuthContext>(),
+                &*ctx.cast::<EngineContext>(),
                 &*raw,
                 bytes(authority, authority_len),
             )
@@ -857,6 +866,13 @@ unsafe extern "C" fn verify_trampoline(
     count: usize,
 ) -> u8 {
     guard(0, || {
+        if ctx.is_null()
+            || raw.is_null()
+            || (authority_len > 0 && authority.is_null())
+            || (count > 0 && (values.is_null() || value_lens.is_null()))
+        {
+            return 0;
+        }
         // SAFETY: the engine passes `count` (pointer, length) pairs that stay
         // valid for the call.
         let (context, raw, authority, values) = unsafe {
@@ -864,7 +880,7 @@ unsafe extern "C" fn verify_trampoline(
                 .map(|i| bytes(*values.add(i), *value_lens.add(i)))
                 .collect();
             (
-                &*ctx.cast::<AuthContext>(),
+                &*ctx.cast::<EngineContext>(),
                 &*raw,
                 bytes(authority, authority_len),
                 values,
@@ -887,9 +903,12 @@ unsafe extern "C" fn log_trampoline(
     len: usize,
 ) {
     guard((), || {
-        // SAFETY: the log context outlives every engine; the message is valid
-        // for the call.
-        let (context, message) = unsafe { (&*ctx.cast::<LogContext>(), bytes(msg, len)) };
+        if ctx.is_null() || (len > 0 && msg.is_null()) {
+            return;
+        }
+        // SAFETY: `ctx` stays valid until moon_engine_destroy unregisters this
+        // engine's log sink; `msg` is valid for `len` bytes during the call.
+        let (context, message) = unsafe { (&*ctx.cast::<EngineContext>(), bytes(msg, len)) };
         if let Some(logger) = &context.logger {
             let level = match level {
                 0 => LogLevel::Info,

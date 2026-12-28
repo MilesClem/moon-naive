@@ -16,6 +16,11 @@
 //
 // Lifetime: a tunnel's callback context stays referenced until its
 // on_closed callback, which is always the last callback for that tunnel.
+// An engine's auth_ctx and log_ctx stay referenced only until
+// moon_engine_destroy() returns (or until moon_engine_create() returns NULL).
+// The log callback runs synchronously while an internal log lock is held; it
+// must not invoke moon_engine_create()/moon_engine_destroy() or acquire locks
+// held across moon_engine_destroy().
 #ifndef NET_TOOLS_MOON_ENGINE_MOON_ENGINE_H_
 #define NET_TOOLS_MOON_ENGINE_MOON_ENGINE_H_
 

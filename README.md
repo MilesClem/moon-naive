@@ -25,7 +25,7 @@ undetectable or unblockable; see [docs/security.md](docs/security.md).
 
 ## Quick start
 
-Requires Linux, Rust 1.100, a C/C++ toolchain, CMake, libclang, Perl and
+Requires Linux, Rust 1.101, a C/C++ toolchain, CMake, libclang, Perl and
 pkg-config (to build BoringSSL). The client also needs the engine library,
 from a client release archive or built with `cargo xtask engine` (Python 3,
 Ninja, curl; see [docs/development.md](docs/development.md#chromium-native-engine)).

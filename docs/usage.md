@@ -6,7 +6,7 @@ external coordination service is needed.
 
 ## Server: build and install
 
-Requirements: Rust 1.100 (pinned in `rust-toolchain.toml`), a C/C++
+Requirements: Rust 1.101 (pinned in `rust-toolchain.toml`), a C/C++
 toolchain, make, CMake, libclang, Perl, pkg-config and Git (BoringSSL is
 built from source). Neither Go nor Python is needed to build or run the
 server. The client's engine build needs Python 3 and Ninja (see

@@ -26,6 +26,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -112,27 +113,96 @@ constexpr size_t kMaxAuthorizationSize = 256;
 // ---------------------------------------------------------------------------
 // Process-wide Chromium initialization (performed once, never torn down).
 
-std::atomic<void*> g_log_ctx{nullptr};
-std::atomic<moon_log_fn> g_log_fn{nullptr};
+// Consolidated process-wide log registry. Chromium's logging hook is global,
+// while embedders may create and destroy multiple engines over a process's
+// lifetime. Holding `lock_` across dispatch guarantees that once Unregister()
+// returns, no thread will invoke that engine's callback or touch its log_ctx.
+class LogRegistry {
+ public:
+  static LogRegistry& Get() {
+    static base::NoDestructor<LogRegistry> instance;
+    return *instance;
+  }
+
+  void Register(const void* owner, moon_log_fn fn, void* ctx) {
+    if (!fn) {
+      return;
+    }
+    base::AutoLock lock(lock_);
+    sinks_.push_back(Sink{owner, std::thread::id{}, fn, ctx});
+  }
+
+  void BindThread(const void* owner, std::thread::id thread_id) {
+    base::AutoLock lock(lock_);
+    for (auto& sink : sinks_) {
+      if (sink.owner == owner) {
+        sink.thread_id = thread_id;
+        return;
+      }
+    }
+  }
+
+  void Unregister(const void* owner) {
+    base::AutoLock lock(lock_);
+    sinks_.erase(
+        std::remove_if(sinks_.begin(), sinks_.end(),
+                       [owner](const Sink& s) { return s.owner == owner; }),
+        sinks_.end());
+  }
+
+  void Dispatch(int level, std::string_view message) {
+    thread_local bool in_dispatch = false;
+    if (in_dispatch) {
+      return;
+    }
+    struct ReentrancyGuard {
+      ReentrancyGuard() { in_dispatch = true; }
+      ~ReentrancyGuard() { in_dispatch = false; }
+    } reentrancy_guard;
+    base::AutoLock lock(lock_);
+    if (sinks_.empty()) {
+      return;
+    }
+    const std::thread::id current = std::this_thread::get_id();
+    // Prefer the engine owning the current thread; fall back to the latest
+    // active engine for shared Chromium threads (e.g. ThreadPool workers).
+    const Sink* target = &sinks_.back();
+    for (auto it = sinks_.rbegin(); it != sinks_.rend(); ++it) {
+      if (it->thread_id == current) {
+        target = &*it;
+        break;
+      }
+    }
+    target->fn(target->ctx, level, message.data(), message.size());
+  }
+
+ private:
+  struct Sink {
+    const void* owner;
+    std::thread::id thread_id;
+    moon_log_fn fn;
+    void* ctx;
+  };
+
+  base::Lock lock_;
+  std::vector<Sink> sinks_;
+};
 
 bool LogHandler(int severity,
                 const char* file,
                 int line,
                 size_t message_start,
                 const std::string& str) {
-  moon_log_fn fn = g_log_fn.load();
-  if (fn) {
-    int level = severity >= logging::LOGGING_ERROR     ? 2
-                : severity >= logging::LOGGING_WARNING ? 1
-                                                       : 0;
-    std::string_view message(str);
-    message.remove_prefix(std::min(message_start, message.size()));
-    while (!message.empty() &&
-           (message.back() == '\n' || message.back() == '\r')) {
-      message.remove_suffix(1);
-    }
-    fn(g_log_ctx.load(), level, message.data(), message.size());
+  int level = severity >= logging::LOGGING_ERROR     ? 2
+              : severity >= logging::LOGGING_WARNING ? 1
+                                                     : 0;
+  std::string_view message(str);
+  message.remove_prefix(std::min(message_start, message.size()));
+  while (!message.empty() &&
+         (message.back() == '\n' || message.back() == '\r')) {
+    message.remove_suffix(1);
   }
+  LogRegistry::Get().Dispatch(level, message);
   // Never write to the embedder's stderr directly.
   return true;
 }
@@ -486,6 +556,7 @@ class Engine {
 
  private:
   bool InitOnThread(std::string* error) {
+    LogRegistry::Get().BindThread(this, std::this_thread::get_id());
     bssl::ParsedCertificateList anchors;
     if (!settings_.ca_file.empty() &&
         !LoadAnchors(settings_.ca_file, &anchors, error)) {
@@ -858,8 +929,6 @@ moon_engine* moon_engine_create(const moon_engine_config* config,
     return nullptr;
   }
   net::InitializeProcessOnce();
-  net::g_log_ctx.store(config->log_ctx);
-  net::g_log_fn.store(config->log);
 
   net::EngineSettings settings;
   settings.server_name = base::ToLowerASCII(config->server_name);
@@ -883,8 +952,10 @@ moon_engine* moon_engine_create(const moon_engine_config* config,
   settings.verify = config->verify;
 
   auto engine = std::make_unique<net::Engine>(std::move(settings));
+  net::LogRegistry::Get().Register(engine.get(), config->log, config->log_ctx);
   std::string error;
   if (!engine->Start(&error)) {
+    net::LogRegistry::Get().Unregister(engine.get());
     net::CopyError(error.c_str(), err, err_cap);
     return nullptr;
   }
@@ -895,7 +966,9 @@ void moon_engine_destroy(moon_engine* engine) {
   if (!engine) {
     return;
   }
+  net::Engine* owner = engine->engine.get();
   engine->engine->Stop();
+  net::LogRegistry::Get().Unregister(owner);
   delete engine;
 }
 
