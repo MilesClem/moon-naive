@@ -1514,6 +1514,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "moon-naive-auth-asm"
+version = "0.8.0"
+
+[[package]]
 name = "moon-naive-client"
 version = "0.8.0"
 dependencies = [
@@ -1532,11 +1536,9 @@ name = "moon-naive-core"
 version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
- "hmac",
  "http",
+ "moon-naive-auth-asm",
  "serde",
- "sha2",
- "subtle",
  "toml",
 ]
 

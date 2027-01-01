@@ -52,7 +52,7 @@ workspace = true
 [workspace]
 resolver = "2"
 exclude = ["vendor/instant-acme", "vendor/pingora", "vendor/pingora/*"]
-members = ["core", "client", "engine/bridge", "tools/xtask"]
+members = ["core", "core/asm", "client", "engine/bridge", "tools/xtask"]
 default-members = [".", "client"]
 
 [workspace.package]
@@ -64,6 +64,7 @@ publish = false
 
 [workspace.dependencies]
 moon-naive-core = { path = "core" }
+moon-naive-auth-asm = { path = "core/asm" }
 moon-naive-client = { path = "client" }
 moon-naive-engine = { path = "engine/bridge" }
 serde = { version = "1", features = ["derive"] }
@@ -74,7 +75,6 @@ hmac = "0.13.0"
 http = "1"
 serde_json = "1"
 nix = { version = "0.31.3", default-features = false }
-subtle = "2.6"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "fs", "time", "signal", "sync"] }
 
 [workspace.lints.rust]

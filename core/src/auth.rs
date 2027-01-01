@@ -8,10 +8,7 @@
 //! intentionally keep their historical spelling (`moon-naive`, `v4`). Renaming
 //! them would be an incompatible wire change, not a cosmetic one.
 use crate::codec::{Mode, Offer};
-use base64::{Engine, engine::general_purpose::STANDARD};
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::{Digest, Sha256};
-use subtle::ConstantTimeEq;
+use moon_naive_auth_asm::{KeySet, Sha256, ct_eq_32, format_header, parse_header, zeroize};
 
 /// Human-readable protocol name. Not transmitted.
 pub const PROTOCOL: &str = "mona";
@@ -24,6 +21,11 @@ pub const EXPORTER_LABEL: &str = "EXPORTER-moon-naive-v4";
 const DOMAIN: &[u8] = b"moon-naive/v4/request\0";
 const KEY_DOMAIN: &[u8] = b"moon-naive/v4/key\0";
 const RESPONSE_DOMAIN: &[u8] = b"moon-naive/v4/response/200\0";
+
+/// Reports the active runtime-dispatched authentication cryptographic backend.
+pub fn backend_name() -> &'static str {
+    moon_naive_auth_asm::backend_name()
+}
 
 /// Only transport adapters can supply the actual TLS exporter and stream ID.
 /// Do not derive either value from untrusted HTTP headers.
@@ -44,17 +46,18 @@ pub struct Context<'a> {
 
 /// High-entropy shared secrets only; SHA256 is not a password-hardening KDF.
 /// No Debug implementation: neither keys nor credentials enter logs.
+/// Precomputed midstates are explicitly zeroized on drop.
 pub struct Credentials {
-    // Precompute keyed inner/outer hash states once. Clone only fixed-size state
-    // per proof instead of rehashing ipad/opad for every user on every request.
-    keys: Vec<Hmac<Sha256>>,
+    // Precomputed keyed inner/outer SHA-256 midstates in both per-user and
+    // 8-way AVX2 SoA layout; avoids rehashing ipad/opad on every stream.
+    keys: KeySet,
 }
 impl Credentials {
     pub fn new(users: &[(&str, &str)]) -> Result<Self, &'static str> {
         if users.is_empty() || users.len() > 256 {
             return Err("1..256 users required");
         }
-        let mut keys = Vec::with_capacity(users.len());
+        let mut derived: Vec<[u8; 32]> = Vec::with_capacity(users.len());
         for (user, pass) in users {
             if user.is_empty()
                 || user.contains(':')
@@ -63,6 +66,9 @@ impl Credentials {
                 || pass.chars().any(char::is_control)
                 || user.len() + pass.len() > 2048
             {
+                for key in &mut derived {
+                    zeroize(key);
+                }
                 return Err(
                     "invalid credentials; use a high-entropy password of at least 16 bytes",
                 );
@@ -72,25 +78,27 @@ impl Credentials {
             hash.update(user.as_bytes());
             hash.update(b":");
             hash.update(pass.as_bytes());
-            keys.push(Hmac::<Sha256>::new_from_slice(&hash.finalize()).expect("32-byte HMAC key"));
+            derived.push(hash.finalize());
+        }
+        let keys = KeySet::from_keys(&derived);
+        for key in &mut derived {
+            zeroize(key);
         }
         Ok(Self { keys })
     }
-    /// Duplicates/malformed negotiation fail before any dial. All keys are checked.
+    /// Duplicates/malformed negotiation fail before any dial. All keys are checked
+    /// in constant time without early exit.
     pub fn authenticate(&self, headers: &[&str], context: &Context<'_>) -> Option<(usize, Offer)> {
         if headers.len() != 1 {
             return None;
         }
-        let (bits, incoming) = parse(headers[0])?;
+        let (bits, mut incoming) = parse_header(headers[0].as_bytes())?;
         let offer = Offer::from_bits(bits).ok()?;
-        let transcript = transcript(context, DOMAIN, offer.bits(), 0);
-        let mut matched = None;
-        for (index, key) in self.keys.iter().enumerate() {
-            if bool::from(incoming.ct_eq(&proof(key, &transcript))) {
-                matched = Some((index, offer));
-            }
-        }
-        matched
+        let mut digest = transcript(context, DOMAIN, offer.bits(), 0);
+        let matched = self.keys.authenticate_ct(&digest, &incoming);
+        zeroize(&mut digest);
+        zeroize(&mut incoming);
+        matched.map(|index| (index, offer))
     }
     pub fn principal(&self, headers: &[&str], context: &Context<'_>) -> Option<usize> {
         self.authenticate(headers, context).map(|(user, _)| user)
@@ -106,13 +114,12 @@ impl Credentials {
         context: &Context<'_>,
         offer: Offer,
     ) -> Option<String> {
-        Some(header(
-            offer.bits(),
-            proof(
-                self.keys.get(principal)?,
-                &transcript(context, DOMAIN, offer.bits(), 0),
-            ),
-        ))
+        let mut digest = transcript(context, DOMAIN, offer.bits(), 0);
+        let mut mac = self.keys.proof(principal, &digest)?;
+        zeroize(&mut digest);
+        let out = header(offer.bits(), &mac);
+        zeroize(&mut mac);
+        Some(out)
     }
     pub fn confirmation(&self, principal: usize, context: &Context<'_>) -> Option<String> {
         self.confirmation_with(principal, context, Offer::default(), Mode::default())
@@ -127,13 +134,12 @@ impl Credentials {
         if !offer.accepts(mode) {
             return None;
         }
-        Some(header(
-            mode.bits(),
-            proof(
-                self.keys.get(principal)?,
-                &transcript(context, RESPONSE_DOMAIN, offer.bits(), mode.bits()),
-            ),
-        ))
+        let mut digest = transcript(context, RESPONSE_DOMAIN, offer.bits(), mode.bits());
+        let mut mac = self.keys.proof(principal, &digest)?;
+        zeroize(&mut digest);
+        let out = header(mode.bits(), &mac);
+        zeroize(&mut mac);
+        Some(out)
     }
     /// Verification returns the authenticated selection. Do not initialize the
     /// codec or send target payload until 200 plus this unique field is checked.
@@ -144,16 +150,23 @@ impl Credentials {
         offer: Offer,
         response: &str,
     ) -> Option<Mode> {
-        let (bits, incoming) = parse(response)?;
+        let (bits, mut incoming) = parse_header(response.as_bytes())?;
         let mode = Mode::from_bits(bits).ok()?;
         if !offer.accepts(mode) {
+            zeroize(&mut incoming);
             return None;
         }
-        let expected = proof(
-            self.keys.get(principal)?,
-            &transcript(context, RESPONSE_DOMAIN, offer.bits(), bits),
-        );
-        bool::from(incoming.ct_eq(&expected)).then_some(mode)
+        let mut digest = transcript(context, RESPONSE_DOMAIN, offer.bits(), bits);
+        let Some(mut expected) = self.keys.proof(principal, &digest) else {
+            zeroize(&mut digest);
+            zeroize(&mut incoming);
+            return None;
+        };
+        let eq = ct_eq_32(&incoming, &expected);
+        zeroize(&mut digest);
+        zeroize(&mut incoming);
+        zeroize(&mut expected);
+        eq.then_some(mode)
     }
     pub fn verify_confirmation(
         &self,
@@ -165,51 +178,20 @@ impl Credentials {
             .is_some()
     }
 }
-// Exactly one allocation for either proof field; Base64 writes directly into
-// its final destination rather than allocating an intermediate String.
-fn header(bits: u8, mac: [u8; 32]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut value = String::with_capacity(58);
-    value.push_str(SCHEME);
-    value.push(' ');
-    value.push(char::from(HEX[usize::from(bits >> 4)]));
-    value.push(char::from(HEX[usize::from(bits & 15)]));
-    value.push('.');
-    STANDARD.encode_string(mac, &mut value);
-    debug_assert_eq!(value.len(), 58);
-    value
-}
-fn parse(header: &str) -> Option<(u8, [u8; 32])> {
-    if header.len() != 58 {
-        return None;
-    }
-    let (scheme, value) = header.split_once(' ')?;
-    if !scheme.eq_ignore_ascii_case(SCHEME) {
-        return None;
-    }
-    let (hex, encoded) = value.split_once('.')?;
-    if hex.len() != 2
-        || !hex
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
-        return None;
-    }
-    let bits = u8::from_str_radix(hex, 16).ok()?;
-    let mut incoming = [0; 32];
-    if STANDARD.decode_slice(encoded, &mut incoming).ok()? != 32 {
-        return None;
-    }
-    Some((bits, incoming))
+// Exactly one String allocation for the 58-byte ASCII wire field; encoding
+// runs in registers without cache-timing lookup tables.
+fn header(bits: u8, mac: &[u8; 32]) -> String {
+    let bytes = format_header(bits, mac);
+    String::from_utf8(bytes.to_vec()).expect("format_header emits pure ASCII")
 }
 // Hash the bounded request once, not once per configured user. This avoids
 // multiplying attacker-controlled header hashing by the 256-user limit.
 fn transcript(context: &Context<'_>, domain: &[u8], offer: u8, selected: u8) -> [u8; 32] {
     let mut mac = Sha256::new();
     mac.update(domain);
-    mac.update(context.binding.exporter);
-    mac.update(context.binding.stream_id.to_be_bytes());
-    mac.update([offer, selected]);
+    mac.update(&context.binding.exporter);
+    mac.update(&context.binding.stream_id.to_be_bytes());
+    mac.update(&[offer, selected]);
     // Fixed field order and length prefixes distinguish absent/empty fields.
     for field in [
         Some(context.method),
@@ -219,19 +201,13 @@ fn transcript(context: &Context<'_>, domain: &[u8], offer: u8, selected: u8) -> 
         context.protocol,
     ] {
         if let Some(field) = field {
-            mac.update((field.len() as u64).to_be_bytes());
+            mac.update(&(field.len() as u64).to_be_bytes());
             mac.update(field.as_bytes());
         } else {
-            mac.update(u64::MAX.to_be_bytes());
+            mac.update(&u64::MAX.to_be_bytes());
         }
     }
-    mac.finalize().into()
-}
-
-fn proof(key: &Hmac<Sha256>, transcript: &[u8; 32]) -> [u8; 32] {
-    let mut mac = key.clone();
-    mac.update(transcript);
-    mac.finalize().into_bytes().into()
+    mac.finalize()
 }
 
 #[cfg(test)]

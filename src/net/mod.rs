@@ -876,8 +876,9 @@ pub fn acceleration_report() -> String {
     let mut report = String::new();
     write!(
         &mut report,
-        "cpu_arch={}\ncpu_dispatch=runtime\nheader_scan=memchr-runtime\nsha256=sha2-runtime\ntls_crypto=boringssl-runtime",
+        "cpu_arch={}\ncpu_dispatch=runtime\nheader_scan=memchr-runtime\nauth_crypto={}\ntls_crypto=boringssl-runtime",
         std::env::consts::ARCH,
+        moon_naive_core::auth::backend_name(),
     ).unwrap();
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
