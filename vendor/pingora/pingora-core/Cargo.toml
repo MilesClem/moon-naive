@@ -22,14 +22,11 @@ path = "src/lib.rs"
 
 [dependencies]
 pingora-runtime = { version = "0.9.1", path = "../pingora-runtime" }
-pingora-openssl = { version = "0.9.1", path = "../pingora-openssl", optional = true }
 pingora-boringssl = { version = "0.9.1", path = "../pingora-boringssl", optional = true }
 pingora-pool = { version = "0.9.1", path = "../pingora-pool" }
 pingora-error = { version = "0.9.1", path = "../pingora-error" }
 pingora-timeout = { version = "0.9.1", path = "../pingora-timeout" }
 pingora-http = { version = "0.9.1", path = "../pingora-http" }
-pingora-rustls = { version = "0.9.1", path = "../pingora-rustls", optional = true }
-pingora-s2n = { version = "0.9.1", path = "../pingora-s2n", optional = true }
 bstr = { workspace = true }
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
 tokio-stream = { workspace = true }
@@ -90,10 +87,10 @@ compression-zstd = ["dep:zstd"]
 dial9 = ["pingora-runtime/dial9"]
 dial9-worker-s3 = ["dial9", "pingora-runtime/dial9-worker-s3"]
 dial9-cpu-profiling = ["dial9", "pingora-runtime/dial9-cpu-profiling"]
-openssl = ["pingora-openssl", "openssl_derived"]
+openssl = []
 boringssl = ["pingora-boringssl", "openssl_derived"]
-rustls = ["pingora-rustls", "any_tls", "dep:x509-parser", "ouroboros"]
-s2n = ["pingora-s2n", "any_tls", "dep:x509-parser", "ouroboros", "lru"]
+rustls = []
+s2n = []
 patched_http1 = ["pingora-http/patched_http1"]
 openssl_derived = ["any_tls"]
 any_tls = []

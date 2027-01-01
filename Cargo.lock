@@ -2991,7 +2991,6 @@ dependencies = [
  "flate2",
  "goblin",
  "hmac",
- "nix",
  "serde_json",
  "sha2",
  "tar",

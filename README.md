@@ -55,7 +55,6 @@ curl --proxy socks5h://127.0.0.1:1080 https://example.org/
 | [docs/protocol.md](docs/protocol.md) | Authoritative mona/Rupin wire specification |
 | [docs/security.md](docs/security.md) | Threat model, controls, known limits |
 | [docs/development.md](docs/development.md) | Layout, dependency policy, engine build, testing, measurements, release |
-| [docs/reports/](docs/reports/) | Dated evidence: HTTPS differential, refactor audits, engineering reports |
 
 ## Status and limitations
 
@@ -63,9 +62,6 @@ Linux x86_64 is the supported platform for both binaries (the client as a
 glibc executable with the engine library). Other platforms are not built. QUIC
 active migration is disabled (passive NAT rebinding works up to 7 times per
 connection). ECH configuration lists are given to the client explicitly (no
-DNS discovery). Validation not performed is listed in
-[the 2026-11-23 audit](docs/reports/refactor-audit-2026-11-23.md#not-done-with-reasons)
-and [the 2026-11-26 engine report](docs/reports/chromium-engine-2026-11-26.md)
-(in Chinese).
+DNS discovery).
 
 License: [Apache-2.0](LICENSE).

@@ -10,10 +10,11 @@ control-plane service, sidecar or inter-process RPC.
 | --- | --- | --- |
 | `moon-naive` | `src/` | Server binary and library: listeners, TLS/QUIC, website, tunnels, ACME |
 | `moon-naive-core` | `core/` | Pure logic: configuration, ACL, per-stream authentication, record codec, ingress classification, destination policy. No I/O |
+| `moon-naive-auth-asm` | `core/asm/` | Isolated x86_64 assembly (SHA-NI, AVX2 8-way, BMI2, SSSE3) and constant-time memory primitives for mona/Rupin authentication |
 | `moon-naive-client` | `client/` | Client binary and library: local SOCKS5/HTTP CONNECT, mona proofs and records, transport policy |
-| `moon-naive-engine` | `engine/bridge/` | Safe Rust wrapper over the C ABI of `libmoon_engine.so` (the only crate with `unsafe`) |
+| `moon-naive-engine` | `engine/bridge/` | Safe Rust wrapper over the C ABI of `libmoon_engine.so` (isolated `unsafe` FFI boundary) |
 | Chromium native engine | `engine/` | Chromium's network stack as a shared library: TLS, H2, QUIC/H3, socket pools, cert verification |
-| `xtask` | `tools/xtask/` | Verification, vector and source audits, TFO audit, laboratory orchestration, packaging |
+| `xtask` | `tools/xtask/` | Verification, vector and source audits, TFO audit, engine builds, packaging |
 
 ## Server components and ownership
 

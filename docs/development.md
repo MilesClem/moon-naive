@@ -5,18 +5,20 @@
 ```
 src/            server (moon-naive): runtime, CLI, net/, acme/
 core/           pure protocol, policy and configuration logic (moon-naive-core)
+core/asm/       isolated x86_64 assembly kernels for mona/Rupin authentication (moon-naive-auth-asm)
 client/         first-party client (moon-naive-client)
 engine/         Chromium native engine: pin, chromium.patch, args.gn, src/ overlay, bridge/ (moon-naive-engine crate)
-tools/xtask/    verification, audits, laboratories, packaging (cargo xtask …)
-vendor/         locally patched Pingora and instant-acme (see their patch notes)
+tools/xtask/    verification, audits, engine build, packaging (cargo xtask …)
+vendor/         locally patched Pingora (trimmed to 11 used crates) and instant-acme
 deploy/         systemd and OpenRC units
-docs/           this documentation; reports/ holds dated experiment evidence
+docs/           documentation
 ```
 
 `cargo build` builds the server and client (the workspace's default members).
 Run `cargo xtask verify` before submitting changes. The workspace forbids
-`unsafe` code, with one exception: `engine/bridge` (the FFI to the engine),
-where every `unsafe` block carries a safety comment.
+`unsafe` code, with two isolated exceptions: `engine/bridge` (the FFI to the
+engine) and `core/asm` (x86_64 assembly kernels), where every `unsafe` block
+carries a safety comment.
 
 ## Naming
 
@@ -57,12 +59,11 @@ All project-owned application logic is Rust. Non-Rust tracked files outside
 | `deploy/*.service`, `deploy/moon-naive.openrc` | Platform integration | Required |
 | `.github/workflows/server.yml` | CI | Required |
 | `engine/chromium.patch`, `engine/src/**` (C++), `engine/args.gn`, `engine/UPSTREAM_REVISION`, `engine/CHROMIUM_VERSION`, `engine/LICENSE.chromium` | Chromium native engine | Required; see below |
+| `core/asm/src/asm/*.S` | x86_64 assembly kernels | Required; compiled via `global_asm!` |
 | `core/tests/vectors/*.tsv` | Test fixtures | Required; independent known answers |
-| `assets/*.crt` | Test and staging trust roots | Required for staging and laboratory trust |
+| `assets/*.crt` | Test and staging trust roots | Required for staging trust |
 | `docs/**`, `README.md` | Documentation | Required |
 | `LICENSE`, `licenses/*` | Legal texts | Preserved verbatim |
-| `tools/analyze.py` | Laboratory oracle (Python `cryptography`) | Kept on purpose: an independently implemented JWS/CSR/EAB verifier for captures, so laboratory evidence does not depend on the code under test. Never part of build or runtime |
-| `tools/pebble.patch` | Patch for the external Go test CA | Kept: the test CA is external; no Go enters the repository or product |
 | `.gitignore`, `.gitattributes` | Repository metadata | Required |
 
 Native code: the server uses BoringSSL (C/C++ and assembly, built by
@@ -168,51 +169,17 @@ measurements or laboratories and never count as passed unless run.
 | Client e2e (interop) | `src/net/tests/client_e2e.rs`, `cargo xtask interop --engine LIB` | The real client and Chromium engine against the real server: SOCKS5 and HTTP CONNECT over H2 and H3, 3 MiB and concurrent transfers, half-close in both directions, missing/duplicate/corrupt confirmations (no payload, then recovery on the same connection), wrong password (zero dials), untrusted CA, ECH accepted, stale ECH (H2 recovers via retry configs, H3 fails closed), UDP-blocked H3→H2 fallback, reconnection after a server restart. Ignored by plain `cargo test` because it needs the engine library; a static audit that the client has no transport or TFO code runs always |
 | Client unit | `client/src` | Config validation, SOCKS5/HTTP CONNECT parsing and rejections, framing round trips in all modes, confirmation checks |
 | ACME | `src/acme/`, `src/net/tests/acme_live.rs` | Synthetic Rust ACME CA and DNS provider: issuance, renewal, recovery, EAB rules, activation failures, controller panic (degrade and supervised restart) |
-| xtask | `tools/xtask` | Vector reference, vendor source audit on clean checkouts, TFO audit, packaging, lab evidence oracles |
+| xtask | `tools/xtask` | Vector reference, vendor source audit on clean checkouts, TFO audit, packaging |
 
 The server's test hooks are `#[cfg(test)]` only, so production builds cannot
 enable them: a dial override that sends authenticated CONNECTs for public
 names to a loopback origin, and a switch that makes the tunnel reply carry a
 missing, duplicated or corrupt confirmation (for the client's interop tests).
 
-### Laboratories (explicit)
-
-```sh
-cargo xtask lab --only oracles --run /tmp/mona-oracles-UNIQUE
-cargo xtask lab --only acme --run /tmp/mona-acme-UNIQUE \
-  --tcpdump /path/to/tcpdump --tshark /path/to/tshark --python /path/to/python-with-cryptography
-cargo xtask lab --only pebble --run /tmp/mona-pebble-UNIQUE \
-  --pebble /path/to/pebble --challtestsrv /path/to/pebble-challtestsrv \
-  --pebble-source /path/to/pebble-checkout --python /path/to/python
-```
-
-Run directories must be new and outside the source tree. Laboratories use
-Linux user and network namespaces, iproute2, tcpdump, tshark and Python
-`cryptography` for the independent JWS/CSR/EAB oracle (`tools/analyze.py`).
-The Pebble laboratory uses an external Pebble checkout at
-`d52948ce25e7c1576bcd18ff0e20a1c24ec7c44b` with
-[`tools/pebble.patch`](../tools/pebble.patch), built with Go. Go is never part
-of the product build. `result.json` is the single machine-readable verdict of
-each run; missing evidence, zero relevant results and oracle failures all
-fail the run.
-
-### HTTPS differential experiment
-
-```sh
-cargo xtask differential-fetch /tmp/moon-caddy-reference-UNIQUE
-cargo xtask differential --caddy /tmp/moon-caddy-reference-UNIQUE/caddy \
-  --run /tmp/moon-https-differential-UNIQUE
-```
-
-Compares Moon-naive's website behavior with a pinned Caddy v2.10.2 binary
-(checksums verified) on H1, H2, H3 and TLS, including unauthenticated and
-malformed requests, which must cause zero proxy dials. It is available as a
-manual CI input. The latest report is in [reports/](reports/). Observations are
-descriptive and do not prove indistinguishability.
-
 ### Measurements
 
 ```sh
+cargo test --release --locked -p moon-naive-auth-asm bench_auth_asm -- --ignored --nocapture
 cargo xtask interop --engine <libmoon_engine.so> --release --bench
 cargo test --release --locked -p moon-naive --lib site::bench -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p moon-naive --lib benchmark_h3_receive_windows -- --ignored --nocapture --test-threads=1
@@ -265,10 +232,3 @@ its source port 7 times on one connection. Earlier work measured H3 receive
 windows through a deterministic loss and delay relay. Kernel-level impairment
 (`netem` loss, reordering, MTU reduction, address-family changes) has **not**
 been run: it requires privileged network namespaces that were not available.
-
-### Latest results
-
-Dated results are kept in [reports/](reports/): the
-[2026-11-23 refactor audit](reports/refactor-audit-2026-11-23.md) and the
-[2026-11-26 Chromium engine report](reports/chromium-engine-2026-11-26.md)
-(in Chinese).

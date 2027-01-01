@@ -5,7 +5,7 @@ testable authentication protocol. It does **not** claim to be undetectable,
 unblockable, impossible to fingerprint or probe, free of vulnerabilities, or
 equivalent to any browser or server. Stable implementation differences
 (certificate chain, TLS and QUIC parameters, HTTP behavior, compression) can
-form a fingerprint; see the [HTTPS differential report](reports/https-differential-2026-11-17.md).
+form a fingerprint.
 
 ## Assets and trust boundaries
 
@@ -73,9 +73,10 @@ cleanup would need connection-ID routing support that is not implemented.
   [usage.md](usage.md#tcp-fast-open).
 - No side-channel analysis beyond constant-time proof comparison has been done.
 - `unsafe` is forbidden in all project-owned crates (`unsafe_code = "forbid"`)
-  except `engine/bridge`, the FFI to the engine. Native code lives in
-  BoringSSL (C/C++), in the Chromium engine (C++), and in vendored and
-  third-party crates.
+  except `engine/bridge` (the FFI to the engine) and `core/asm` (isolated
+  x86_64 assembly kernels for mona/Rupin authentication). Native code lives in
+  BoringSSL (C/C++), in the Chromium engine (C++), in `core/asm` (x86_64
+  assembly), and in vendored and third-party crates.
 - The client uses Chromium's network stack, but no claim is made that its
   traffic is indistinguishable from Chrome's; no fingerprint comparison has
   been done.

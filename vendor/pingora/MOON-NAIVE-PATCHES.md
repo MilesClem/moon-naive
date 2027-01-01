@@ -114,3 +114,12 @@ reintroduced into this runtime-only distribution. Removed upstream's obsolete
 OffloadRuntime::spawn_abort_on_drop and its tokio-util dependency, plus the
 unused proxy clap dependency. Package versions and checksum inventory reflect
 the resulting reviewed sources.
+
+## Unused sub-crate trim
+
+Removed 11 unused Pingora workspace crates (`pingora`, `pingora-load-balancing`,
+`pingora-memory-cache`, `pingora-ketama`, `pingora-limits`, `pingora-openssl`,
+`pingora-rustls`, `pingora-s2n`, `pingora-prometheus`, `pingora-foundations`,
+`tinyufo`) and upstream documentation (`docs/`, `CHANGELOG.md`, `cliff.toml`,
+`clippy.toml`). Only the 11 crates linked by `moon-naive` (with BoringSSL) are
+retained; `SHA256SUMS` covers the trimmed inventory.

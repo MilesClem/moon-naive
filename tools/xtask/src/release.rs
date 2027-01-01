@@ -364,7 +364,7 @@ pub fn dist(binary: &Path, directory: &Path) -> Result<()> {
     ] {
         copy(&root().join(source), &stage.join(destination), executable)?;
     }
-    for directory in ["licenses", "docs/reports"] {
+    for directory in ["licenses"] {
         let mut files = Vec::new();
         paths(&root().join(directory), &mut files)?;
         for path in files {
