@@ -1,6 +1,6 @@
 [package]
-name = "moon-naive-auth-asm"
-description = "Isolated x86_64 assembly (SHA-NI, AVX2 8-way, BMI2, SSSE3) and constant-time memory primitives for mona/Rupin authentication"
+name = "moon-naive-asm"
+description = "Unified isolated x86_64 assembly kernels (auth, codec, policy) and constant-time memory primitives for Moon-naive"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,8 +12,9 @@ test = true
 doctest = false
 bench = false
 
-# Like engine/bridge, this crate isolates all `unsafe` required for calling
-# x86_64 assembly kernels while keeping moon-naive-core at unsafe_code = "forbid".
+# Unified memory-side assembly boundary: isolates all `unsafe` required to
+# invoke x86_64 assembly kernels while keeping moon-naive-core, moon-naive,
+# and moon-naive-client at unsafe_code = "forbid".
 [lints.rust]
 unsafe_code = "allow"
 unsafe_op_in_unsafe_fn = "deny"

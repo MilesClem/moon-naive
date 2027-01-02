@@ -13,7 +13,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.101.0
       - run: cargo xtask vectors --check
       - run: cargo xtask audit-tfo
-      - run: cargo test --locked -p moon-naive-auth-asm -p moon-naive-core
+      - run: cargo test --locked -p moon-naive-asm -p moon-naive-core
   server-and-client:
     runs-on: ubuntu-24.04
     timeout-minutes: 35

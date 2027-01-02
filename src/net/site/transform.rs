@@ -59,10 +59,7 @@ pub(super) fn protocols<'a>(
     Ok(tokens)
 }
 pub(super) fn valid_token(token: &str) -> bool {
-    !token.is_empty()
-        && token
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+    moon_naive_asm::server::valid_http_token(token)
 }
 
 #[cfg(test)]

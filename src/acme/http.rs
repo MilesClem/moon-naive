@@ -74,6 +74,13 @@ impl Http {
             lab_tasks: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         })
     }
+    /// Clone transport settings with an isolated `retry_after` tracker (used by
+    /// Dual-CA fallback so primary CA 429 cooldowns do not stall the fallback CA).
+    pub fn with_independent_retry_after(&self) -> Self {
+        let mut cloned = self.clone();
+        cloned.retry_after = Arc::new(AtomicU64::new(0));
+        cloned
+    }
     /// Test-CA control endpoints only; production CLI never enables cleartext.
     #[cfg(test)]
     pub fn with_loopback_http(mut self) -> Self {

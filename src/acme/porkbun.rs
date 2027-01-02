@@ -44,6 +44,8 @@ pub struct Porkbun {
     credentials: Credentials,
     nameservers: Option<Vec<String>>,
     api_base: String,
+    propagation: moon_naive_core::config::DnsPropagation,
+    doh_endpoints: Vec<String>,
 }
 impl Porkbun {
     pub fn new(http: Http, zone: &str, credentials: Credentials) -> Result<Self> {
@@ -56,17 +58,27 @@ impl Porkbun {
             credentials,
             nameservers: None,
             api_base: "https://api.porkbun.com/api/json/v3".into(),
+            propagation: moon_naive_core::config::DnsPropagation::Strict,
+            doh_endpoints: Vec::new(),
         })
+    }
+    pub fn with_propagation(
+        mut self,
+        mode: moon_naive_core::config::DnsPropagation,
+        doh_endpoints: Vec<String>,
+    ) -> Self {
+        self.propagation = mode;
+        self.doh_endpoints = doh_endpoints;
+        self
     }
     fn relative(&self, lease: &Lease) -> Result<String> {
         let name = lease.name.to_ascii_lowercase();
-        let target = name
-            .strip_prefix("_acme-challenge.")
-            .ok_or("invalid DNS-01 name")?;
-        if !moon_naive_core::policy::valid_dns_name(target)
-            || (target != self.zone && !target.ends_with(&format!(".{}", self.zone)))
-        {
+        let target = super::dns::challenge_host(&name)?;
+        if !super::dns::in_zone(target, &self.zone) {
             return Err("challenge is outside configured Porkbun zone".into());
+        }
+        if name == self.zone {
+            return Ok(String::new());
         }
         Ok(name
             .strip_suffix(&format!(".{}", self.zone))
@@ -122,13 +134,12 @@ impl Porkbun {
     }
     async fn records(&self, lease: &Lease) -> Result<Vec<Value>> {
         let relative = self.relative(lease)?;
-        let data = self
-            .api(
-                &format!("/dns/retrieveByNameType/{}/TXT/{relative}", self.zone),
-                json!({}),
-                None,
-            )
-            .await?;
+        let path = if relative.is_empty() {
+            format!("/dns/retrieveByNameType/{}/TXT", self.zone)
+        } else {
+            format!("/dns/retrieveByNameType/{}/TXT/{relative}", self.zone)
+        };
+        let data = self.api(&path, json!({}), None).await?;
         let records = data["records"]
             .as_array()
             .ok_or("Porkbun DNS records missing")?;
@@ -198,13 +209,29 @@ impl DnsProvider for Porkbun {
     }
     async fn propagated(&mut self, lease: &Lease) -> Result<bool> {
         self.relative(lease)?;
+        if self.propagation == moon_naive_core::config::DnsPropagation::Doh {
+            if super::dns::doh_txt(&self.http, &self.doh_endpoints, &lease.name, &lease.value)
+                .await?
+            {
+                return Ok(true);
+            }
+            super::dns::check_confirmed(&self.records(lease).await?, lease, "notes", record_id)?;
+            return Ok(false);
+        }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
         if self.nameservers.is_none() {
             tokio::time::timeout_at(deadline, self.discover())
                 .await
                 .map_err(|_| "DNS discovery deadline")??;
         }
-        for host in self.nameservers.as_ref().unwrap() {
+        let servers = self.nameservers.as_ref().unwrap();
+        let required = match self.propagation {
+            moon_naive_core::config::DnsPropagation::Strict => servers.len(),
+            moon_naive_core::config::DnsPropagation::Quorum => (servers.len() / 2) + 1,
+            moon_naive_core::config::DnsPropagation::Doh => unreachable!(),
+        };
+        let mut confirmed = 0usize;
+        for host in servers {
             let mut addresses: Vec<_> = tokio::time::timeout_at(
                 deadline.min(tokio::time::Instant::now() + Duration::from_secs(5)),
                 crate::resolve::lookup_control(host.as_str(), 53),
@@ -233,7 +260,12 @@ impl DnsProvider for Porkbun {
                     break;
                 }
             }
-            if !visible {
+            if visible {
+                confirmed += 1;
+                if confirmed >= required {
+                    return Ok(true);
+                }
+            } else if self.propagation == moon_naive_core::config::DnsPropagation::Strict {
                 super::dns::check_confirmed(
                     &self.records(lease).await?,
                     lease,
@@ -243,7 +275,8 @@ impl DnsProvider for Porkbun {
                 return Ok(false);
             }
         }
-        Ok(true)
+        super::dns::check_confirmed(&self.records(lease).await?, lease, "notes", record_id)?;
+        Ok(false)
     }
     async fn recover(&mut self, lease: &mut Lease) -> Result<()> {
         if lease.borrowed

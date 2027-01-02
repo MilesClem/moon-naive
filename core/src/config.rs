@@ -234,8 +234,26 @@ pub struct Acme {
     pub dns_zone_id: Option<String>,
     #[serde(default)]
     pub dns_zone: Option<String>,
+    /// Optional CNAME delegation target for `_acme-challenge.<domain>`.
+    /// When set, DNS-01 TXT records are created, verified, and cleaned up at
+    /// this FQDN inside the configured DNS zone while the ACME order remains
+    /// for `domain`.
+    #[serde(default)]
+    pub dns_challenge_domain: Option<String>,
+    /// DNS-01 propagation verification strategy: `strict` (all authoritative NS),
+    /// `quorum` (majority of authoritative NS), or `doh` (HTTPS DNS JSON query).
+    #[serde(default)]
+    pub dns_propagation: DnsPropagation,
+    /// Optional custom HTTPS DoH JSON endpoints used when `dns_propagation = "doh"`.
+    /// Defaults to Cloudflare and Google Public DoH if empty.
+    #[serde(default)]
+    pub doh_endpoints: Vec<String>,
     #[serde(default)]
     pub eab_credentials_file: Option<PathBuf>,
+    /// Optional secondary CA used automatically when the primary issuer fails
+    /// `after_failures` consecutive attempts.
+    #[serde(default)]
+    pub fallback: Option<FallbackAcme>,
     #[serde(default = "request_timeout")]
     pub request_timeout_secs: u64,
     #[serde(default = "operation_timeout")]
@@ -266,19 +284,79 @@ impl Default for Acme {
             certificate_ca_file: None,
             dns_zone_id: None,
             dns_zone: None,
+            dns_challenge_domain: None,
+            dns_propagation: DnsPropagation::Strict,
+            doh_endpoints: Vec::new(),
             eab_credentials_file: None,
+            fallback: None,
             request_timeout_secs: request_timeout(),
             operation_timeout_secs: operation_timeout(),
             poll_interval_secs: poll_interval(),
         }
     }
 }
-#[derive(Debug, Deserialize, PartialEq, Eq, Default)]
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DnsPropagation {
+    #[default]
+    Strict,
+    Quorum,
+    Doh,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct FallbackAcme {
+    pub issuer: Issuer,
+    #[serde(default)]
+    pub environment: Option<Environment>,
+    #[serde(default)]
+    pub directory_url: Option<String>,
+    #[serde(default)]
+    pub directory_ca_file: Option<PathBuf>,
+    #[serde(default)]
+    pub eab: Option<EabCredentials>,
+    #[serde(default)]
+    pub eab_credentials_file: Option<PathBuf>,
+    #[serde(default = "fallback_after_failures")]
+    pub after_failures: u32,
+    #[serde(default = "fallback_cooldown")]
+    pub cooldown_secs: u64,
+}
+impl FallbackAcme {
+    pub fn requires_eab_for_registration(&self) -> bool {
+        self.issuer == Issuer::Google
+    }
+    pub fn has_eab(&self) -> bool {
+        self.eab.is_some() || self.eab_credentials_file.is_some()
+    }
+    pub fn directory(&self, default_environment: Environment) -> &str {
+        self.directory_url.as_deref().unwrap_or_else(|| {
+            issuer_directory(self.issuer, self.environment.unwrap_or(default_environment))
+        })
+    }
+}
+fn fallback_after_failures() -> u32 {
+    3
+}
+fn fallback_cooldown() -> u64 {
+    21600
+}
+
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Issuer {
     #[default]
     Letsencrypt,
     Google,
+}
+fn issuer_directory(issuer: Issuer, environment: Environment) -> &'static str {
+    match (issuer, environment) {
+        (Issuer::Google, Environment::Staging) => "https://dv.acme-v02.test-api.pki.goog/directory",
+        (Issuer::Google, Environment::Production) => "https://dv.acme-v02.api.pki.goog/directory",
+        (Issuer::Letsencrypt, _) => environment.directory(),
+    }
 }
 impl Acme {
     /// The issuer rejects a newAccount request without External Account Binding.
@@ -291,15 +369,15 @@ impl Acme {
     pub fn directory(&self) -> &str {
         self.directory_url
             .as_deref()
-            .unwrap_or_else(|| match (&self.issuer, &self.environment) {
-                (Issuer::Google, Environment::Staging) => {
-                    "https://dv.acme-v02.test-api.pki.goog/directory"
-                }
-                (Issuer::Google, Environment::Production) => {
-                    "https://dv.acme-v02.api.pki.goog/directory"
-                }
-                (Issuer::Letsencrypt, _) => self.environment.directory(),
-            })
+            .unwrap_or_else(|| issuer_directory(self.issuer, self.environment))
+    }
+    /// Effective DNS-01 TXT FQDN: uses `dns_challenge_domain` when CNAME
+    /// delegation is configured, otherwise `_acme-challenge.<domain>`.
+    pub fn challenge_fqdn(&self, domain: &str) -> String {
+        match self.dns_challenge_domain.as_deref() {
+            Some(target) => target.to_ascii_lowercase(),
+            None => format!("_acme-challenge.{}", domain.to_ascii_lowercase()),
+        }
     }
 }
 fn request_timeout() -> u64 {
@@ -312,7 +390,7 @@ fn poll_interval() -> u64 {
     5
 }
 
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Environment {
     Staging,
@@ -482,6 +560,14 @@ impl Config {
         {
             return Err("Cloudflare requires a 32-character dns_zone_id");
         }
+        // Validate optional CNAME delegation target (`_acme-challenge.<domain>` -> `dns_challenge_domain`).
+        if let Some(target) = a.dns_challenge_domain.as_deref() {
+            let lower = target.to_ascii_lowercase();
+            let host = lower.strip_prefix("_acme-challenge.").unwrap_or(&lower);
+            if !crate::policy::valid_dns_name(host) || !host.contains('.') {
+                return Err("dns_challenge_domain must be a valid ASCII DNS FQDN");
+            }
+        }
         // Google Trust Services requires EAB only for the initial newAccount
         // request. A persisted account recovers without the original, possibly
         // single-use, EAB secret, so the requirement is enforced against the
@@ -489,27 +575,59 @@ impl Config {
         if a.dns_provider == "porkbun"
             && a.dns_zone.as_ref().is_none_or(|zone| {
                 let zone = zone.to_ascii_lowercase();
-                let domain = self.domain.to_ascii_lowercase();
+                let effective = a
+                    .dns_challenge_domain
+                    .as_deref()
+                    .map(|d| {
+                        let l = d.to_ascii_lowercase();
+                        l.strip_prefix("_acme-challenge.").unwrap_or(&l).to_owned()
+                    })
+                    .unwrap_or_else(|| self.domain.to_ascii_lowercase());
                 !crate::policy::valid_dns_name(&zone)
                     || !zone.contains('.')
-                    || (domain != zone && !domain.ends_with(&format!(".{zone}")))
+                    || (effective != zone && !effective.ends_with(&format!(".{zone}")))
             })
         {
             return Err("Porkbun requires dns_zone containing the configured domain");
         }
+        let valid_https_uri = |url: &str| {
+            url.parse::<http::Uri>().is_ok_and(|uri| {
+                uri.scheme_str() == Some("https")
+                    && uri.authority().is_some_and(|a| !a.as_str().contains('@'))
+                    && uri.host().is_some_and(|h| !h.is_empty())
+                    && uri.port_u16() != Some(0)
+            })
+        };
         if !(1..=300).contains(&a.request_timeout_secs)
             || !(30..=3600).contains(&a.operation_timeout_secs)
             || !(1..=60).contains(&a.poll_interval_secs)
-            || a.directory_url.as_ref().is_some_and(|url| {
-                url.parse::<http::Uri>().map_or(true, |uri| {
-                    uri.scheme_str() != Some("https")
-                        || uri.authority().is_none_or(|a| a.as_str().contains('@'))
-                        || uri.host().is_none_or(str::is_empty)
-                        || uri.port_u16() == Some(0)
-                })
-            })
+            || a.directory_url
+                .as_ref()
+                .is_some_and(|u| !valid_https_uri(u))
+            || a.doh_endpoints.len() > 4
+            || a.doh_endpoints.iter().any(|u| !valid_https_uri(u))
         {
             return Err("invalid ACME endpoint or deadline settings");
+        }
+        if let Some(fb) = &a.fallback {
+            if fb
+                .directory_url
+                .as_ref()
+                .is_some_and(|u| !valid_https_uri(u))
+                || !(1..=20).contains(&fb.after_failures)
+                || !(60..=604_800).contains(&fb.cooldown_secs)
+            {
+                return Err("invalid ACME fallback endpoint or threshold settings");
+            }
+            if fb.directory(a.environment) == a.directory() {
+                return Err("ACME fallback directory must differ from primary directory");
+            }
+            if fb.eab.is_some() && fb.eab_credentials_file.is_some() {
+                return Err("configure exactly one fallback EAB credential source");
+            }
+            if let Some(eab) = &fb.eab {
+                eab.validate()?;
+            }
         }
         if self.credentials_file.as_os_str().is_empty() == self.proxy.users.is_empty() {
             return Err("configure exactly one proxy credential source");
@@ -569,6 +687,11 @@ impl Config {
             .chain(a.directory_ca_file.iter())
             .chain(a.certificate_ca_file.iter())
             .chain(a.eab_credentials_file.iter())
+            .chain(a.fallback.iter().flat_map(|fb| {
+                fb.directory_ca_file
+                    .iter()
+                    .chain(fb.eab_credentials_file.iter())
+            }))
         {
             if !path.is_absolute()
                 || path
@@ -693,6 +816,58 @@ mod tests {
             c.acme.directory_url = Some(url.into());
             assert!(c.validate().is_err());
         }
+    }
+    #[test]
+    fn acme_plan_a_cname_delegation_and_dual_ca_validation() {
+        let mut c = Config::parse(SAMPLE).unwrap();
+        // CNAME delegation allows Porkbun dns_zone to match the delegated auth zone
+        // rather than the proxy's primary domain.
+        c.domain = "proxy.customer.org".into();
+        c.acme.dns_zone = Some("auth-zone.dev".into());
+        assert!(c.validate().is_err());
+        c.acme.dns_challenge_domain = Some("proxy1.auth-zone.dev".into());
+        assert!(c.validate().is_ok());
+        assert_eq!(c.acme.challenge_fqdn(&c.domain), "proxy1.auth-zone.dev");
+        // Invalid CNAME delegation target is rejected.
+        c.acme.dns_challenge_domain = Some("not valid!".into());
+        assert!(c.validate().is_err());
+        c.acme.dns_challenge_domain = Some("proxy1.auth-zone.dev".into());
+
+        // Propagation modes and DoH endpoints validation.
+        c.acme.dns_propagation = DnsPropagation::Doh;
+        c.acme.doh_endpoints = vec!["https://cloudflare-dns.com/dns-query".into()];
+        assert!(c.validate().is_ok());
+        c.acme.doh_endpoints = vec!["http://insecure.test/dns-query".into()];
+        assert!(c.validate().is_err());
+        c.acme.doh_endpoints.clear();
+
+        // Dual-CA fallback validation: Google primary -> Let's Encrypt fallback.
+        c.acme.fallback = Some(FallbackAcme {
+            issuer: Issuer::Letsencrypt,
+            environment: Some(Environment::Production),
+            directory_url: None,
+            directory_ca_file: None,
+            eab: None,
+            eab_credentials_file: None,
+            after_failures: 3,
+            cooldown_secs: 3600,
+        });
+        assert!(c.validate().is_ok());
+
+        // Same directory as primary must be rejected.
+        c.acme.fallback.as_mut().unwrap().issuer = Issuer::Google;
+        assert_eq!(
+            c.validate(),
+            Err("ACME fallback directory must differ from primary directory")
+        );
+        c.acme.fallback.as_mut().unwrap().issuer = Issuer::Letsencrypt;
+
+        // Invalid thresholds rejected.
+        c.acme.fallback.as_mut().unwrap().after_failures = 0;
+        assert!(c.validate().is_err());
+        c.acme.fallback.as_mut().unwrap().after_failures = 3;
+        c.acme.fallback.as_mut().unwrap().cooldown_secs = 30;
+        assert!(c.validate().is_err());
     }
     #[test]
     fn omitted_issuer_preserves_legacy_letsencrypt_default() {

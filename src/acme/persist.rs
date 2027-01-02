@@ -36,6 +36,10 @@ pub struct Journal {
     pub ari_selected: Option<u64>,
     #[serde(default)]
     pub last_failure_phase: Option<String>,
+    /// Last contact URI (`mailto:...`) confirmed synced with the CA so
+    /// restarts do not issue redundant `update_contacts` POST requests.
+    #[serde(default)]
+    pub contact_synced: Option<String>,
 }
 /// Public certificate evidence only; the original order retains its private key.
 #[derive(Serialize, Deserialize)]
@@ -112,6 +116,9 @@ pub enum LeasePhase {
     Validating,
     DeleteUncertain,
 }
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Lease {
@@ -122,6 +129,11 @@ pub struct Lease {
     pub marker: String,
     pub record_id: Option<String>,
     pub borrowed: bool,
+    /// Consecutive authoritative API reads confirming no record with `marker`
+    /// exists while in `CreateUncertain`. Prevents permanent deadlock after a
+    /// dropped POST while preserving delayed-write safety on initial retries.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub uncertain_checks: u32,
 }
 pub struct State {
     root: PathBuf,
@@ -207,8 +219,17 @@ impl State {
             _lock: lock,
         })
     }
+    pub fn journal_filename(namespace: &str) -> Result<String> {
+        if namespace.len() != 64 || !namespace.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("invalid journal namespace".into());
+        }
+        Ok(format!("journal-{namespace}.json"))
+    }
     pub fn load(&self) -> Result<Option<Journal>> {
-        match read_private(&self.root.join(&self.name), 8 * 1024 * 1024) {
+        self.load_named(&self.name)
+    }
+    pub fn load_named(&self, file_name: &str) -> Result<Option<Journal>> {
+        match read_private(&self.root.join(file_name), 8 * 1024 * 1024) {
             Ok(bytes) => {
                 let mut journal: Journal = serde_json::from_slice(&bytes)?;
                 if let Some(evidence) = journal.blocked_certificate.as_mut() {
@@ -232,12 +253,18 @@ impl State {
     }
     /// Switching issuer must not silently abandon a pending TXT cleanup.
     pub fn check_other_journals(&self) -> Result<()> {
+        self.check_other_journals_except(&[self.name.as_str()])
+    }
+    pub fn check_other_journals_except(&self, allowed: &[&str]) -> Result<()> {
         for (index, entry) in fs::read_dir(&self.root)?.enumerate() {
             if index >= 128 {
                 return Err("too many ACME state files; explicit inspection required".into());
             }
             let path = entry?.path();
-            if path.file_name().is_some_and(|n| n == self.name.as_str())
+            if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| allowed.contains(&n))
                 || path.extension().is_none_or(|n| n != "json")
             {
                 continue;
@@ -250,6 +277,9 @@ impl State {
         Ok(())
     }
     pub fn save(&self, journal: &Journal) -> Result<()> {
+        self.save_named(&self.name, journal)
+    }
+    pub fn save_named(&self, file_name: &str, journal: &Journal) -> Result<()> {
         let data = serde_json::to_vec(journal)?;
         if data.len() > 8 * 1024 * 1024 {
             return Err("ACME journal exceeds limit".into());
@@ -265,7 +295,7 @@ impl State {
             .open(&temp)?;
         file.write_all(&data)?;
         file.sync_all()?;
-        fs::rename(&temp, self.root.join(&self.name))?;
+        fs::rename(&temp, self.root.join(file_name))?;
         File::open(&self.root)?.sync_all()?;
         Ok(())
     }

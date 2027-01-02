@@ -57,11 +57,116 @@ impl<T: DnsProvider + ?Sized> DnsProvider for Box<T> {
     }
 }
 
+use moon_naive_core::config::DnsPropagation;
+
+pub const DEFAULT_DOH_ENDPOINTS: &[&str] = &[
+    "https://cloudflare-dns.com/dns-query",
+    "https://dns.google/resolve",
+];
+
+/// Validates a DNS-01 challenge FQDN, supporting both standard
+/// `_acme-challenge.<domain>` names and CNAME-delegated target FQDNs.
+/// Returns the host portion (with any leading `_acme-challenge.` stripped)
+/// used for zone containment checks.
+pub(super) fn challenge_host(name: &str) -> Result<&str> {
+    let host = name.strip_prefix("_acme-challenge.").unwrap_or(name);
+    if !moon_naive_core::policy::valid_dns_name(host) || !host.contains('.') {
+        return Err("invalid challenge DNS name".into());
+    }
+    Ok(host)
+}
+
+/// Checks whether `fqdn` belongs to `zone` (either exact match or subdomain).
+pub(super) fn in_zone(host: &str, zone: &str) -> bool {
+    host.eq_ignore_ascii_case(zone)
+        || (host.len() > zone.len()
+            && host.as_bytes()[host.len() - zone.len() - 1] == b'.'
+            && host[host.len() - zone.len()..].eq_ignore_ascii_case(zone))
+}
+
+/// Verifies DNS-01 TXT visibility via DNS-over-HTTPS (RFC 8484 JSON API).
+/// Useful on proxy hosts where outbound UDP/TCP port 53 is firewalled.
+pub async fn doh_txt(http: &Http, endpoints: &[String], name: &str, value: &str) -> Result<bool> {
+    challenge_host(name)?;
+    let default_list: Vec<String>;
+    let targets: &[String] = if endpoints.is_empty() {
+        default_list = DEFAULT_DOH_ENDPOINTS
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        &default_list
+    } else {
+        endpoints
+    };
+    let mut confirmed = 0usize;
+    let needed = (targets.len() / 2) + 1;
+    for endpoint in targets {
+        let sep = if endpoint.contains('?') { '&' } else { '?' };
+        let url = format!("{endpoint}{sep}name={name}&type=TXT");
+        let response = http
+            .json_headers(
+                "GET",
+                &url,
+                None,
+                None,
+                &[("Accept", "application/dns-json")],
+            )
+            .await;
+        if let Ok(json) = response
+            && json.get("Status").and_then(Value::as_u64) == Some(0)
+            && json
+                .get("Answer")
+                .and_then(Value::as_array)
+                .is_some_and(|answers| {
+                    answers.iter().any(|ans| {
+                        ans.get("type").and_then(Value::as_u64) == Some(16)
+                            && ans
+                                .get("data")
+                                .and_then(Value::as_str)
+                                .is_some_and(|raw| unquote_doh_txt(raw) == value)
+                    })
+                })
+        {
+            confirmed += 1;
+            if confirmed >= needed {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn unquote_doh_txt(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if !trimmed.starts_with('"') {
+        return trimmed.to_owned();
+    }
+    // Concatenate quoted TXT character-strings (RFC 1035 / DoH JSON representation).
+    let mut out = String::with_capacity(trimmed.len());
+    let mut chars = trimmed.chars();
+    let mut in_quotes = false;
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => in_quotes = !in_quotes,
+            '\\' if in_quotes => {
+                if let Some(escaped) = chars.next() {
+                    out.push(escaped);
+                }
+            }
+            c if in_quotes => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
 pub fn provider_from_config(
     config: &moon_naive_core::config::Config,
     http: Http,
 ) -> Result<Box<dyn DnsProvider>> {
     use super::{persist::read_private, porkbun};
+    let mode = config.acme.dns_propagation;
+    let doh = config.acme.doh_endpoints.clone();
     match config.acme.dns_provider.as_str() {
         "cloudflare" => {
             #[derive(serde::Deserialize)]
@@ -76,15 +181,18 @@ pub fn provider_from_config(
             } else {
                 crate::acme::persist::load_toml(&config.acme.dns_token_file, 16384)?
             };
-            Ok(Box::new(Cloudflare::new(
-                http,
-                config
-                    .acme
-                    .dns_zone_id
-                    .as_deref()
-                    .ok_or("Cloudflare requires dns_zone_id")?,
-                credentials.api_token,
-            )?))
+            Ok(Box::new(
+                Cloudflare::new(
+                    http,
+                    config
+                        .acme
+                        .dns_zone_id
+                        .as_deref()
+                        .ok_or("Cloudflare requires dns_zone_id")?,
+                    credentials.api_token,
+                )?
+                .with_propagation(mode, doh),
+            ))
         }
         "porkbun" => {
             let credentials = if let Some(c) = &config.acme.dns_credentials {
@@ -97,15 +205,18 @@ pub fn provider_from_config(
             } else {
                 porkbun::Credentials::parse(&read_private(&config.acme.dns_token_file, 16384)?)?
             };
-            Ok(Box::new(porkbun::Porkbun::new(
-                http,
-                config
-                    .acme
-                    .dns_zone
-                    .as_deref()
-                    .ok_or("Porkbun requires dns_zone")?,
-                credentials,
-            )?))
+            Ok(Box::new(
+                porkbun::Porkbun::new(
+                    http,
+                    config
+                        .acme
+                        .dns_zone
+                        .as_deref()
+                        .ok_or("Porkbun requires dns_zone")?,
+                    credentials,
+                )?
+                .with_propagation(mode, doh),
+            ))
         }
         _ => Err("live DNS providers supported: porkbun, cloudflare".into()),
     }
@@ -117,6 +228,8 @@ pub struct Cloudflare {
     zone: String,
     authorities: Option<(std::time::Instant, Vec<Vec<SocketAddr>>)>,
     api_base: String,
+    propagation: DnsPropagation,
+    doh_endpoints: Vec<String>,
 }
 impl Cloudflare {
     pub fn new(http: Http, zone: &str, token: String) -> Result<Self> {
@@ -133,7 +246,14 @@ impl Cloudflare {
             token,
             authorities: None,
             api_base: "https://api.cloudflare.com/client/v4".into(),
+            propagation: DnsPropagation::Strict,
+            doh_endpoints: Vec::new(),
         })
+    }
+    pub fn with_propagation(mut self, mode: DnsPropagation, doh_endpoints: Vec<String>) -> Self {
+        self.propagation = mode;
+        self.doh_endpoints = doh_endpoints;
+        self
     }
     async fn api(&self, method: &str, path: &str, data: Option<Value>) -> Result<Value> {
         let value = self
@@ -151,12 +271,7 @@ impl Cloudflare {
         Ok(value)
     }
     async fn records(&self, lease: &Lease) -> Result<Vec<Value>> {
-        if !moon_naive_core::policy::valid_dns_name(
-            lease.name.trim_start_matches("_acme-challenge."),
-        ) || !lease.name.starts_with("_acme-challenge.")
-        {
-            return Err("invalid challenge DNS name".into());
-        }
+        challenge_host(&lease.name)?;
         let value = self
             .api(
                 "GET",
@@ -187,11 +302,8 @@ impl Cloudflare {
             let name = zone["result"]["name"]
                 .as_str()
                 .ok_or("Cloudflare zone name missing")?;
-            let target = lease
-                .name
-                .strip_prefix("_acme-challenge.")
-                .ok_or("invalid DNS-01 name")?;
-            if target != name && !target.ends_with(&format!(".{name}")) {
+            let target = challenge_host(&lease.name)?;
+            if !in_zone(target, name) {
                 return Err("domain is outside configured DNS zone".into());
             }
             let servers = zone["result"]["name_servers"]
@@ -351,11 +463,24 @@ impl DnsProvider for Cloudflare {
         Ok(())
     }
     async fn propagated(&mut self, lease: &Lease) -> Result<bool> {
+        if self.propagation == DnsPropagation::Doh {
+            if doh_txt(&self.http, &self.doh_endpoints, &lease.name, &lease.value).await? {
+                return Ok(true);
+            }
+            check_confirmed(&self.records(lease).await?, lease, "comment", record_id)?;
+            return Ok(false);
+        }
         let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
         let addresses = tokio::time::timeout_at(deadline, self.authorities(lease))
             .await
             .map_err(|_| "DNS discovery deadline")??
             .to_vec();
+        let required = match self.propagation {
+            DnsPropagation::Strict => addresses.len(),
+            DnsPropagation::Quorum => (addresses.len() / 2) + 1,
+            DnsPropagation::Doh => unreachable!(),
+        };
+        let mut confirmed = 0usize;
         for candidates in addresses {
             let mut visible = false;
             for address in candidates {
@@ -375,13 +500,20 @@ impl DnsProvider for Cloudflare {
                     break;
                 }
             }
-            if !visible {
+            if visible {
+                confirmed += 1;
+                if confirmed >= required {
+                    return Ok(true);
+                }
+            } else if self.propagation == DnsPropagation::Strict {
                 check_confirmed(&self.records(lease).await?, lease, "comment", record_id)?;
                 self.authorities = None;
                 return Ok(false);
             }
         }
-        Ok(true)
+        check_confirmed(&self.records(lease).await?, lease, "comment", record_id)?;
+        self.authorities = None;
+        Ok(false)
     }
     async fn recover(&mut self, lease: &mut Lease) -> Result<()> {
         if lease.borrowed
@@ -765,6 +897,7 @@ mod confirmed_tests {
             record_id: Some("abc".into()),
             phase: super::super::persist::LeasePhase::Created,
             borrowed: false,
+            uncertain_checks: 0,
         };
         let record =
             json!({"id":"abc","type":"TXT","name":lease.name,"content":"value","comment":"owned"});
@@ -787,5 +920,92 @@ mod confirmed_tests {
         };
         assert!(recover_owned(&[], &mut uncertain, "comment", record_id).is_err());
         assert!(uncertain.record_id.is_none());
+    }
+
+    #[tokio::test]
+    async fn doh_txt_and_quorum_propagation_support_cname_delegation() {
+        use bytes::Bytes;
+        use hickory_proto::rr::{Record, rdata::TXT};
+        use http_body_util::Full;
+
+        // 1. DoH TXT check with CNAME-delegated FQDN (no `_acme-challenge.` prefix) and quoted JSON TXT.
+        let doh_server = crate::acme::tests::http_server(|req| async move {
+            let q = req.uri().query().unwrap_or("");
+            let body = if q.contains("name=node1.auth.example.test") && q.contains("type=TXT") {
+                json!({
+                    "Status": 0,
+                    "Answer": [{"name":"node1.auth.example.test.","type":16,"TTL":60,"data":"\"tok-\" \"delegated-42\""}]
+                })
+            } else {
+                json!({"Status": 3})
+            };
+            http::Response::new(Full::new(Bytes::from(serde_json::to_vec(&body).unwrap())))
+        })
+        .await;
+        let doh_url = format!("{}/dns-query", doh_server.url);
+        let http = Http::new(None, Duration::from_secs(2))
+            .unwrap()
+            .with_loopback_http();
+        assert!(
+            doh_txt(
+                &http,
+                std::slice::from_ref(&doh_url),
+                "node1.auth.example.test",
+                "tok-delegated-42",
+            )
+            .await
+            .unwrap()
+        );
+        assert!(
+            !doh_txt(
+                &http,
+                std::slice::from_ref(&doh_url),
+                "node1.auth.example.test",
+                "wrong-token",
+            )
+            .await
+            .unwrap()
+        );
+
+        // 2. Quorum propagation succeeds when 2 of 3 authoritative NS confirm TXT while 1 stalls.
+        let stalled = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let good1 = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let good2 = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addrs = vec![
+            vec![stalled.local_addr().unwrap()],
+            vec![good1.local_addr().unwrap()],
+            vec![good2.local_addr().unwrap()],
+        ];
+        let serve_txt = |sock: UdpSocket| {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                let (n, peer) = sock.recv_from(&mut buf).await.unwrap();
+                let q = Message::from_vec(&buf[..n]).unwrap();
+                let mut r = Message::response(q.id, OpCode::Query);
+                r.metadata.authoritative = true;
+                r.add_queries(q.queries.clone());
+                r.answers.push(Record::from_rdata(
+                    q.queries[0].name.clone(),
+                    30,
+                    RData::TXT(TXT::try_new(["quorum-val".as_bytes()].into_iter()).unwrap()),
+                ));
+                sock.send_to(&r.to_vec().unwrap(), peer).await.unwrap();
+            })
+        };
+        let t1 = serve_txt(good1);
+        let t2 = serve_txt(good2);
+        let mut cf = Cloudflare::new(http, &"a".repeat(32), "test".into())
+            .unwrap()
+            .with_propagation(DnsPropagation::Quorum, Vec::new());
+        cf.authorities = Some((std::time::Instant::now() + Duration::from_secs(60), addrs));
+        let lease = Lease {
+            name: "node1.auth.example.test".into(),
+            value: "quorum-val".into(),
+            ..Lease::default()
+        };
+        assert!(cf.propagated(&lease).await.unwrap());
+        t1.await.unwrap();
+        t2.await.unwrap();
+        drop(stalled);
     }
 }

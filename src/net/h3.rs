@@ -443,8 +443,10 @@ pub(super) async fn serve(
     // Shared initialized scratch survives quiche Done without allocating once
     // per idle stream. Successful reads transfer only their initialized bytes.
     let mut body_buffer = BytesMut::new();
-    let mut key = [0; 32];
-    boring::rand::rand_bytes(&mut key)?;
+    let mut raw_key = [0; 32];
+    boring::rand::rand_bytes(&mut raw_key)?;
+    let key = moon_naive_asm::server::RetryTokenKey::from_key32(&raw_key);
+    moon_naive_asm::auth::zeroize(&mut raw_key);
     let mut h3_config = quiche::h3::Config::new()?;
     h3_config.enable_extended_connect(true);
     h3_config.set_max_field_section_size(32768);
@@ -773,10 +775,10 @@ pub(super) async fn serve(
                     if token.is_empty() {
                         let mut server_id=[0;quiche::MAX_CONN_ID_LEN];boring::rand::rand_bytes(&mut server_id)?;
                         let server_id=quiche::ConnectionId::from_ref(&server_id);
-                        let token=mint(&key,from,&header.dcid,&server_id);
+                        let token=key.mint(crate::acme::now(),from,&header.dcid,&server_id);
                         if let Ok(n)=quiche::retry(&header.scid,&header.dcid,&server_id,&token,header.version,&mut out){let _=send_stateless(&socket,&app.rate,&out[..n],from);}continue;
                     }
-                    let Some(original)=validate(&key,from,&cid,token) else {continue;};
+                    let Some(original)=key.validate(crate::acme::now(),from,&cid,quiche::MAX_CONN_ID_LEN,token) else {continue;};
                     let Some(permit)=connections.acquire() else {continue;};
                     let Ok(window)=app.resources.receive.clone().try_acquire_many_owned(app.profile.h3_connection_window()) else {continue;};
                     let generation=match tls.current(){Ok(g)=>g,Err(_)=>continue};
@@ -1200,7 +1202,7 @@ fn parse_head(headers: &[quiche::h3::Header]) -> Result<Head> {
     let mut pseudo = std::collections::HashSet::new();
     for field in headers {
         let name = std::str::from_utf8(field.name())?;
-        if name.bytes().any(|b| b.is_ascii_uppercase()) {
+        if moon_naive_asm::server::has_ascii_upper(name.as_bytes()) {
             return Err("H3 uppercase header name".into());
         }
         if name.starts_with(':') {
@@ -1228,40 +1230,24 @@ fn parse_head(headers: &[quiche::h3::Header]) -> Result<Head> {
     }
     Ok(head)
 }
-fn mint(key: &[u8], from: SocketAddr, original: &[u8], server: &[u8]) -> Vec<u8> {
-    let mut token = crate::acme::now().to_be_bytes().to_vec();
-    token.push(original.len() as u8);
-    token.extend(original);
-    token.extend(server);
-    let mut message = token.clone();
-    message.extend(from.to_string().bytes());
-    token.extend(boring::hash::hmac_sha256(key, &message).expect("HMAC-SHA256 available"));
-    token
+#[cfg(test)]
+fn mint(key: &[u8; 32], from: SocketAddr, original: &[u8], server: &[u8]) -> Vec<u8> {
+    moon_naive_asm::server::RetryTokenKey::from_key32(key).mint(
+        crate::acme::now(),
+        from,
+        original,
+        server,
+    )
 }
-fn validate(key: &[u8], from: SocketAddr, server: &[u8], token: &[u8]) -> Option<Vec<u8>> {
-    if token.len() < 62 || server.len() != quiche::MAX_CONN_ID_LEN {
-        return None;
-    }
-    let time = u64::from_be_bytes(token[..8].try_into().ok()?);
-    let now = crate::acme::now();
-    if time > now || now - time > 60 {
-        return None;
-    }
-    let len = token[8] as usize;
-    if len == 0 || len > quiche::MAX_CONN_ID_LEN || token.len() != 9 + len + server.len() + 32 {
-        return None;
-    }
-    let split = token.len() - 32;
-    let mut message = token[..split].to_vec();
-    message.extend(from.to_string().bytes());
-    if !boring::memcmp::eq(
-        &boring::hash::hmac_sha256(key, &message).ok()?,
-        &token[split..],
-    ) || &token[9 + len..split] != server
-    {
-        return None;
-    }
-    Some(token[9..9 + len].to_vec())
+#[cfg(test)]
+fn validate(key: &[u8; 32], from: SocketAddr, server: &[u8], token: &[u8]) -> Option<Vec<u8>> {
+    moon_naive_asm::server::RetryTokenKey::from_key32(key).validate(
+        crate::acme::now(),
+        from,
+        server,
+        quiche::MAX_CONN_ID_LEN,
+        token,
+    )
 }
 
 #[cfg(test)]

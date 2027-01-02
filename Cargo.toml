@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 nix = { workspace = true, features = ["net"] }
 moon-naive-core.workspace = true
+moon-naive-asm.workspace = true
 pingora-core = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08", default-features = false, features = ["boringssl"] }
 pingora-http = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08" }
 pingora-proxy = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08", default-features = false, features = ["boringssl"] }
@@ -64,7 +65,7 @@ publish = false
 
 [workspace.dependencies]
 moon-naive-core = { path = "core" }
-moon-naive-auth-asm = { path = "core/asm" }
+moon-naive-asm = { path = "core/asm" }
 moon-naive-client = { path = "client" }
 moon-naive-engine = { path = "engine/bridge" }
 serde = { version = "1", features = ["derive"] }

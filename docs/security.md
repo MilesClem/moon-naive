@@ -73,8 +73,8 @@ cleanup would need connection-ID routing support that is not implemented.
   [usage.md](usage.md#tcp-fast-open).
 - No side-channel analysis beyond constant-time proof comparison has been done.
 - `unsafe` is forbidden in all project-owned crates (`unsafe_code = "forbid"`)
-  except `engine/bridge` (the FFI to the engine) and `core/asm` (isolated
-  x86_64 assembly kernels for mona/Rupin authentication). Native code lives in
+  except `engine/bridge` (the FFI to the engine) and `core/asm` (unified
+  x86_64 assembly kernels for `auth`, `codec`, and `policy`). Native code lives in
   BoringSSL (C/C++), in the Chromium engine (C++), in `core/asm` (x86_64
   assembly), and in vendored and third-party crates.
 - The client uses Chromium's network stack, but no claim is made that its

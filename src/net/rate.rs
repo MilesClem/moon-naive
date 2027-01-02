@@ -17,8 +17,7 @@ use tokio::{
     time::Sleep,
 };
 
-pub(super) const BURST: usize = 16 * 1024;
-const UNIT: u128 = 1_000_000_000;
+pub(super) const BURST: usize = moon_naive_asm::server::RATE_BURST;
 #[derive(Clone, Copy)]
 pub(super) enum Direction {
     Upload,
@@ -32,31 +31,23 @@ impl Direction {
         }
     }
 }
-struct Bucket {
-    credit: u128,
-    updated: Instant,
-}
 pub(super) struct Rate {
     bytes_per_second: Option<u64>,
-    buckets: Mutex<[Bucket; 2]>,
+    origin: Instant,
+    buckets: Mutex<[moon_naive_asm::server::RateBucketState; 2]>,
 }
 impl Rate {
     pub fn new(bytes_per_second: Option<u64>) -> Result<Arc<Self>, &'static str> {
         if bytes_per_second == Some(0) {
             return Err("bandwidth rate must be positive");
         }
-        let now = tokio::time::Instant::now().into_std();
+        let origin = tokio::time::Instant::now().into_std();
         Ok(Arc::new(Self {
             bytes_per_second,
+            origin,
             buckets: Mutex::new([
-                Bucket {
-                    credit: BURST as u128 * UNIT,
-                    updated: now,
-                },
-                Bucket {
-                    credit: BURST as u128 * UNIT,
-                    updated: now,
-                },
+                moon_naive_asm::server::RateBucketState::new(0),
+                moon_naive_asm::server::RateBucketState::new(0),
             ]),
         }))
     }
@@ -90,40 +81,23 @@ impl Rate {
         if wanted > BURST {
             return Err(now + Duration::from_secs(1));
         }
+        let now_ns = now
+            .saturating_duration_since(self.origin)
+            .as_nanos()
+            .min(u128::from(u64::MAX)) as u64;
         let mut buckets = self
             .buckets
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         let bucket = &mut buckets[direction.index()];
-        let elapsed = now.saturating_duration_since(bucket.updated);
-        bucket.credit = (bucket
-            .credit
-            .saturating_add(elapsed.as_nanos().saturating_mul(u128::from(rate))))
-        .min(BURST as u128 * UNIT);
-        bucket.updated = bucket.updated.max(now);
-        let needed = if exact {
-            wanted
-        } else {
-            // Coalesce waits to about 10 ms of credit instead of waking and
-            // writing one byte at a time at low rates.
-            wanted.min(rate.div_ceil(100).clamp(1, BURST as u64) as usize)
-        } as u128
-            * UNIT;
-        if bucket.credit < needed {
-            let nanos = (needed - bucket.credit).div_ceil(u128::from(rate));
-            return Err(now + Duration::from_nanos(nanos.min(u128::from(u64::MAX)) as u64));
+        match moon_naive_asm::server::rate_try_reserve(bucket, rate, now_ns, wanted, exact) {
+            Ok(reserved) => Ok(Grant {
+                rate: Some(self.clone()),
+                direction,
+                reserved,
+            }),
+            Err(wait_ns) => Err(now + Duration::from_nanos(wait_ns)),
         }
-        let reserved = if exact {
-            wanted
-        } else {
-            wanted.min((bucket.credit / UNIT) as usize)
-        };
-        bucket.credit -= reserved as u128 * UNIT;
-        Ok(Grant {
-            rate: Some(self.clone()),
-            direction,
-            reserved,
-        })
     }
 }
 /// Owns reserved wire credit until IO completes or the operation is cancelled.
@@ -149,8 +123,7 @@ impl Drop for Grant {
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner());
             let bucket = &mut buckets[self.direction.index()];
-            bucket.credit =
-                (bucket.credit + self.reserved as u128 * UNIT).min(BURST as u128 * UNIT);
+            moon_naive_asm::server::rate_refund(bucket, self.reserved);
         }
     }
 }

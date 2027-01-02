@@ -1493,6 +1493,7 @@ dependencies = [
  "hyper-util",
  "instant-acme",
  "memchr",
+ "moon-naive-asm",
  "moon-naive-client",
  "moon-naive-core",
  "nix",
@@ -1514,7 +1515,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "moon-naive-auth-asm"
+name = "moon-naive-asm"
 version = "0.8.0"
 
 [[package]]
@@ -1537,7 +1538,7 @@ version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
  "http",
- "moon-naive-auth-asm",
+ "moon-naive-asm",
  "serde",
  "toml",
 ]

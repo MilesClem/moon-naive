@@ -161,7 +161,7 @@ fn verify(target: Option<&str>) -> Result<()> {
             "-p",
             "moon-naive-core",
             "-p",
-            "moon-naive-auth-asm",
+            "moon-naive-asm",
             "-p",
             "xtask",
             "--",

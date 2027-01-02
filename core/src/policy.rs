@@ -1,18 +1,7 @@
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv6Addr};
 
 pub fn valid_dns_name(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 253
-        && s.is_ascii()
-        && s.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        })
+    moon_naive_asm::policy::valid_dns_name(s)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,37 +57,10 @@ pub fn allows_ip(ip: IpAddr, own_addresses: &[IpAddr]) -> bool {
         return false;
     }
     match ip {
-        IpAddr::V4(v) => {
-            let n = u32::from(v);
-            let blocked = [
-                (Ipv4Addr::new(0, 0, 0, 0), 8),
-                (Ipv4Addr::new(10, 0, 0, 0), 8),
-                (Ipv4Addr::new(100, 64, 0, 0), 10),
-                (Ipv4Addr::new(127, 0, 0, 0), 8),
-                (Ipv4Addr::new(169, 254, 0, 0), 16),
-                (Ipv4Addr::new(172, 16, 0, 0), 12),
-                (Ipv4Addr::new(192, 0, 0, 0), 24),
-                (Ipv4Addr::new(192, 0, 2, 0), 24),
-                // Deprecated 6to4 relay anycast (RFC 7526), not public origin space.
-                (Ipv4Addr::new(192, 88, 99, 0), 24),
-                (Ipv4Addr::new(192, 168, 0, 0), 16),
-                (Ipv4Addr::new(198, 18, 0, 0), 15),
-                (Ipv4Addr::new(198, 51, 100, 0), 24),
-                (Ipv4Addr::new(203, 0, 113, 0), 24),
-                (Ipv4Addr::new(224, 0, 0, 0), 3),
-            ];
-            !blocked
-                .iter()
-                .any(|(base, prefix)| n >> (32 - prefix) == u32::from(*base) >> (32 - prefix))
-        }
+        IpAddr::V4(v) => moon_naive_asm::policy::ipv4_is_public(u32::from(v)),
         IpAddr::V6(v) => {
             let s = v.segments();
-            // Accept only global-unicast 2000::/3, excluding documentation,
-            // transition and protocol-assignment ranges (conservative).
-            s[0] & 0xe000 == 0x2000
-                && !(s[0] == 0x2001 && (s[1] < 0x0200 || s[1] == 0x0db8))
-                && s[0] != 0x2002
-                && !(s[0] == 0x3fff && s[1] < 0x1000)
+            moon_naive_asm::policy::ipv6_is_public(s[0], s[1])
         }
     }
 }
@@ -203,34 +165,19 @@ impl Budget {
         Ok(child)
     }
     pub fn acquire(&self) -> Option<Permit> {
-        // Explicit CAS keeps the declared MSRV while avoiding the newer
-        // fetch_update/try_update rename on Rust 1.99.
-        let mut active = self.shared.active.load(Ordering::Acquire);
-        loop {
-            if active >= self.shared.maximum {
-                return None;
-            }
-            match self.shared.active.compare_exchange_weak(
-                active,
-                active + 1,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => {
-                    let mut permit = Permit {
-                        shared: self.shared.clone(),
-                        _parent: None,
-                    };
-                    if let Some(parent) = &self.shared.parent {
-                        // Failure drops the local permit too; no partially
-                        // acquired endpoint credit survives admission failure.
-                        permit._parent = Some(Box::new(parent.acquire()?));
-                    }
-                    return Some(permit);
-                }
-                Err(observed) => active = observed,
-            }
+        if !moon_naive_asm::policy::budget_try_acquire(&self.shared.active, self.shared.maximum) {
+            return None;
         }
+        let mut permit = Permit {
+            shared: self.shared.clone(),
+            _parent: None,
+        };
+        if let Some(parent) = &self.shared.parent {
+            // Failure drops the local permit too; no partially
+            // acquired endpoint credit survives admission failure.
+            permit._parent = Some(Box::new(parent.acquire()?));
+        }
+        Some(permit)
     }
     pub fn active(&self) -> usize {
         self.shared.active.load(Ordering::Acquire)
@@ -238,7 +185,7 @@ impl Budget {
 }
 impl Drop for Permit {
     fn drop(&mut self) {
-        self.shared.active.fetch_sub(1, Ordering::AcqRel);
+        moon_naive_asm::policy::budget_release(&self.shared.active);
     }
 }
 #[cfg(test)]

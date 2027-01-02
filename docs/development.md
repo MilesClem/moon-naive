@@ -5,7 +5,7 @@
 ```
 src/            server (moon-naive): runtime, CLI, net/, acme/
 core/           pure protocol, policy and configuration logic (moon-naive-core)
-core/asm/       isolated x86_64 assembly kernels for mona/Rupin authentication (moon-naive-auth-asm)
+core/asm/       unified isolated x86_64 assembly crate for auth, codec, and policy (moon-naive-asm)
 client/         first-party client (moon-naive-client)
 engine/         Chromium native engine: pin, chromium.patch, args.gn, src/ overlay, bridge/ (moon-naive-engine crate)
 tools/xtask/    verification, audits, engine build, packaging (cargo xtask …)
@@ -179,7 +179,7 @@ missing, duplicated or corrupt confirmation (for the client's interop tests).
 ### Measurements
 
 ```sh
-cargo test --release --locked -p moon-naive-auth-asm bench_auth_asm -- --ignored --nocapture
+cargo test --release --locked -p moon-naive-asm bench_all_asm -- --ignored --nocapture
 cargo xtask interop --engine <libmoon_engine.so> --release --bench
 cargo test --release --locked -p moon-naive --lib site::bench -- --ignored --nocapture --test-threads=1
 cargo test --release --locked -p moon-naive --lib benchmark_h3_receive_windows -- --ignored --nocapture --test-threads=1

@@ -526,7 +526,10 @@ async fn respond(
             }
             order_state(
                 &s,
-                if matches!(mode, Mode::Dns(_)) {
+                if matches!(mode, Mode::Dns(_))
+                    && !(mode == Mode::Dns("complete")
+                        && s.requests.iter().any(|r| r == "POST /challenge/1"))
+                {
                     "pending"
                 } else if matches!(mode, Mode::RecoverProcessing | Mode::RecoveryRetry(_))
                     && s.requests
@@ -546,6 +549,8 @@ async fn respond(
     } else if path == "/authz/1" {
         let s = state.lock().unwrap();
         json!({"identifier":{"type":"dns","value":s.domain},"status":"pending","challenges":[{"type":"dns-01","url":format!("{base}/challenge/1"),"status":"pending","token":"synthetic-token"}]})
+    } else if path == "/challenge/1" {
+        json!({"type":"dns-01","url":format!("{base}/challenge/1"),"status":"valid","token":"synthetic-token"})
     } else if path == "/finalize/1" {
         let mut s = state.lock().unwrap();
         s.csr = B64.decode(payload["csr"].as_str().unwrap()).unwrap();
@@ -1744,4 +1749,107 @@ fn retry_after_parser_distinguishes_missing_malformed_and_unrepresentable() {
             RetryAfter::Unrepresentable
         );
     }
+}
+
+#[tokio::test]
+async fn dual_ca_failover_and_cname_delegation_installs_certificate() {
+    use moon_naive_core::config::{Environment as AcmeEnv, FallbackAcme, Issuer as AcmeIssuer};
+
+    // Primary CA is completely unavailable (nonce 404); Fallback CA is healthy.
+    let primary_env = Environment::start("dual-ca-primary-down", Mode::Nonce404).await;
+    let fallback_env = Environment::start("dual-ca-fallback-ok", Mode::Dns("complete")).await;
+    let _c1 = primary_env.capture();
+    let _c2 = fallback_env.capture();
+
+    // Custom recording DNS provider verifies CNAME delegation target FQDN is used!
+    struct RecordingDns {
+        presented: Arc<Mutex<Vec<String>>>,
+        cleaned: Arc<Mutex<Vec<String>>>,
+    }
+    #[async_trait::async_trait]
+    impl DnsProvider for RecordingDns {
+        fn identity(&self) -> String {
+            "recording-cname-dns".into()
+        }
+        async fn present(&mut self, lease: &mut super::persist::Lease) -> Result<()> {
+            self.presented.lock().unwrap().push(lease.name.clone());
+            lease.record_id = Some("rec-1".into());
+            Ok(())
+        }
+        async fn propagated(&mut self, _lease: &super::persist::Lease) -> Result<bool> {
+            Ok(true)
+        }
+        async fn cleanup(&mut self, lease: &super::persist::Lease) -> Result<()> {
+            self.cleaned.lock().unwrap().push(lease.name.clone());
+            Ok(())
+        }
+    }
+
+    let presented = Arc::new(Mutex::new(Vec::new()));
+    let cleaned = Arc::new(Mutex::new(Vec::new()));
+    let provider = RecordingDns {
+        presented: presented.clone(),
+        cleaned: cleaned.clone(),
+    };
+
+    let mut config = primary_env.config();
+    config.acme.retry_initial_secs = 1;
+    config.acme.retry_max_secs = 2;
+    config.acme.dns_challenge_domain = Some("delegated.auth.example.test".into());
+    // Trust fallback CA's synthetic root for certificate verification.
+    config.acme.certificate_ca_file = Some(fallback_env.ca_file.clone());
+    config.acme.fallback = Some(FallbackAcme {
+        issuer: AcmeIssuer::Letsencrypt,
+        environment: Some(AcmeEnv::Staging),
+        directory_url: Some(format!("{}/dir", fallback_env.base)),
+        directory_ca_file: Some(fallback_env.ca_file.clone()),
+        eab: None,
+        eab_credentials_file: None,
+        after_failures: 2,
+        cooldown_secs: 60,
+    });
+
+    let mut manager = Manager::open(&config, provider, primary_env.http()).unwrap();
+    assert_eq!(manager.active_issuer(), "primary");
+
+    // First failure against Primary stays on Primary.
+    assert_eq!(
+        manager.tick().await.unwrap(),
+        super::manager::Tick::RetryScheduled
+    );
+    assert_eq!(manager.active_issuer(), "primary");
+
+    // Advance past primary's 1s retry window; second consecutive failure triggers
+    // automatic failover to Fallback CA with next_attempt == 0 (immediate retry).
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(
+        manager.tick().await.unwrap(),
+        super::manager::Tick::RetryScheduled
+    );
+    assert_eq!(manager.active_issuer(), "fallback");
+    assert_eq!(manager.next_attempt(), 0);
+
+    // Next tick runs immediately against Fallback CA, writes TXT at delegated CNAME
+    // FQDN, cleans up, and installs a verified certificate.
+    assert_eq!(
+        manager.tick().await.unwrap(),
+        super::manager::Tick::Installed
+    );
+    assert!(manager.ready());
+    assert_eq!(
+        presented.lock().unwrap().as_slice(),
+        &["delegated.auth.example.test"]
+    );
+    assert_eq!(
+        cleaned.lock().unwrap().as_slice(),
+        &["delegated.auth.example.test"]
+    );
+
+    // Verify contact deduplication: fallback CA received at most one account update.
+    let fb_reqs = fallback_env.state.lock().unwrap().requests.clone();
+    let acct_posts = fb_reqs.iter().filter(|r| *r == "POST /account/1").count();
+    assert!(
+        acct_posts <= 1,
+        "expected deduplicated contact sync, got {acct_posts}"
+    );
 }

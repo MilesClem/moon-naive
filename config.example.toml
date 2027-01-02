@@ -67,6 +67,18 @@ key_id = "REPLACE_WITH_GTS_EAB_KEY_ID"
 # Parseable public placeholder only; replace with the real b64MacKey.
 b64_mac_key = "dGVzdC10ZXN0LXRlc3QtdGVzdA"
 
+# Optional ACME resilience (CNAME delegation, relaxed propagation, Dual-CA fallback):
+# In [acme]:
+#   dns_challenge_domain = "proxy1.acme-auth.example.net" # CNAME target of _acme-challenge.<domain>
+#   dns_propagation = "quorum"                            # "strict" (default) | "quorum" | "doh"
+#   doh_endpoints = ["https://cloudflare-dns.com/dns-query", "https://dns.google/resolve"]
+#
+# [acme.fallback]
+# issuer = "letsencrypt"        # Automatic fallback CA after consecutive primary failures
+# environment = "production"    # Inherits [acme].environment if omitted
+# after_failures = 3            # Consecutive primary failures before failover (1..=20)
+# cooldown_secs = 21600         # Minimum seconds on fallback before preferring primary again
+
 # ── Optional settings. Values shown are defaults or examples; uncomment the
 # table header and the fields you need. Do not create duplicate TOML tables.
 #

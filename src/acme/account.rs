@@ -24,12 +24,26 @@ impl AccountClient {
             eab_required: config.acme.requires_eab_for_registration(),
         }
     }
+    pub fn for_fallback(
+        config: &Config,
+        fallback: &moon_naive_core::config::FallbackAcme,
+        http: Http,
+    ) -> Self {
+        Self {
+            http,
+            contact: config.acme.contact.clone(),
+            eab_file: fallback.eab_credentials_file.clone(),
+            eab_inline: fallback.eab.clone(),
+            eab_required: fallback.requires_eab_for_registration(),
+        }
+    }
     pub async fn restore_or_create(
         &self,
         journal: &mut Journal,
         mut persist: impl FnMut(&Journal) -> Result<()>,
     ) -> Result<Account> {
         let builder = Account::builder(Box::new(self.http.clone()), &CRYPTO)?;
+        let contact = format!("mailto:{}", self.contact.trim_start_matches("mailto:"));
         let account = if let Some(credentials) = &journal.account {
             builder
                 .from_credentials(serde_json::from_value(credentials.clone())?)
@@ -90,6 +104,7 @@ impl AccountClient {
                         .await?;
                         journal.account_id = Some(account.id().to_owned());
                         journal.account = Some(serde_json::to_value(credentials)?);
+                        journal.contact_synced = Some(contact.clone());
                         persist(journal)?;
                         account
                     }
@@ -104,8 +119,11 @@ impl AccountClient {
                 account
             }
         };
-        let contact = format!("mailto:{}", self.contact.trim_start_matches("mailto:"));
-        account.update_contacts(&[&contact]).await?;
+        if journal.contact_synced.as_deref() != Some(contact.as_str()) {
+            account.update_contacts(&[&contact]).await?;
+            journal.contact_synced = Some(contact);
+            persist(journal)?;
+        }
         Ok(account)
     }
 }
