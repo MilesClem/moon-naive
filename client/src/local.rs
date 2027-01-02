@@ -96,7 +96,7 @@ async fn socks5(stream: &mut TcpStream) -> Result<Request, String> {
 }
 
 fn valid_host(name: &str) -> bool {
-    name.is_ascii() && moon_naive_core::policy::valid_dns_name(&name.to_ascii_lowercase())
+    name.is_ascii() && mona_core::policy::valid_dns_name(&name.to_ascii_lowercase())
 }
 
 async fn http_connect(stream: &mut TcpStream, first: u8) -> Result<Request, String> {

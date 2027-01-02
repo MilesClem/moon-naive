@@ -4,7 +4,7 @@
 //! its own authenticated mona (Rupin profile) CONNECT stream. The proxy
 //! connection is made by the Moon-naive Chromium Native Engine
 //! (`libmoon_engine`, Chromium's own HTTP/2 and QUIC/HTTP/3 stack, see
-//! `moon-naive-engine`). This crate supplies the Rupin proofs, verifies the
+//! `mona-engine`). This crate supplies the Rupin proofs, verifies the
 //! confirmation before any payload, frames records and runs the local side.
 //! Certificate verification is always on, TLS 1.3 is required, ECH is
 //! mandatory when configured, and TCP Fast Open is never used.
@@ -13,8 +13,8 @@ pub mod local;
 pub mod tunnel;
 
 pub use config::{Config, LogLevel, Settings, Transport};
-use moon_naive_core::{auth::Binding, codec::Mode};
-pub use moon_naive_engine as engine;
+use mona_core::{auth::Binding, codec::Mode};
+pub use mona_engine as engine;
 use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -90,7 +90,7 @@ pub fn engine_config(settings: &Settings) -> engine::Config {
         port: settings.port,
         ca_file: settings.ca_file.clone(),
         ech_config_list: settings.ech_config_list.clone(),
-        exporter_label: moon_naive_core::auth::EXPORTER_LABEL.to_owned(),
+        exporter_label: mona_core::auth::EXPORTER_LABEL.to_owned(),
         quic_idle_timeout: settings.quic_idle_timeout,
     }
 }

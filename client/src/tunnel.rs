@@ -1,6 +1,6 @@
 //! Transport-independent tunnel pieces: authentication context, the open
 //! result, and Rupin record framing with randomized padding.
-use moon_naive_core::{
+use mona_core::{
     auth::{Binding, Context, Credentials},
     codec::{Decoder, Encoder, MAX_PAYLOAD, Mode, Offer},
 };
@@ -81,7 +81,7 @@ pub fn confirm(
 
 /// Upload-side framing. Padding is sampled uniformly within the limit the
 /// codec permits for each record; header overhead and padding are bounded by
-/// the Rupin rules in `moon_naive_core::codec`.
+/// the Rupin rules in `mona_core::codec`.
 pub struct Framer {
     encoder: Encoder,
 }

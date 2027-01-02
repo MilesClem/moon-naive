@@ -13,8 +13,8 @@ server. The client's engine build needs Python 3 and Ninja (see
 [development](development.md#chromium-native-engine)).
 
 ```sh
-cargo build --release --locked -p moon-naive -p moon-naive-client
-./target/release/moon-naive --version
+cargo build --release --locked -p mona -p mona-client
+./target/release/mona --version
 ```
 
 `cargo xtask dist` and `cargo xtask check-elf` package and check a static
@@ -23,22 +23,22 @@ substitute for that target. `cargo xtask source OUT [REV]` produces a source
 archive from a committed revision with its own `SHA256SUMS`.
 
 ```sh
-useradd --system --home /var/lib/moon-naive --shell /usr/sbin/nologin moon-naive
+useradd --system --home /var/lib/mona --shell /usr/sbin/nologin moon-naive
 install -m755 target/release/moon-naive /usr/local/bin/
-install -d -o moon-naive -g moon-naive -m700 /etc/moon-naive
-sudo -u moon-naive moon-naive config init /etc/moon-naive/config.toml   # 0600
+install -d -o moon-naive -g moon-naive -m700 /etc/mona
+sudo -u moon-naive mona config init /etc/mona/config.toml   # 0600
 # edit: domain, users, website origin, DNS credentials, EAB (first registration only), accept_terms
-sudo -u moon-naive moon-naive check /etc/moon-naive/config.toml
-install -m644 deploy/moon-naive.service /etc/systemd/system/
+sudo -u moon-naive mona check /etc/mona/config.toml
+install -m644 deploy/mona.service /etc/systemd/system/
 systemctl daemon-reload && systemctl enable --now moon-naive
 ```
 
-An OpenRC script is in [`deploy/moon-naive.openrc`](../deploy/moon-naive.openrc).
+An OpenRC script is in [`deploy/mona.openrc`](../deploy/mona.openrc).
 The unit uses `Type=notify`: readiness is signalled only after the first valid
 certificate is installed and all listeners are bound. `TimeoutStopSec=360`
 covers the default `graceful_timeout_secs = 300` plus control-plane cleanup;
 change both together. The unit grants only `CAP_NET_BIND_SERVICE`, uses
-`ProtectSystem=strict`, and allows writes only to `/var/lib/moon-naive`.
+`ProtectSystem=strict`, and allows writes only to `/var/lib/mona`.
 
 Open TCP and UDP for every enabled public port (443 by default). DNS-01 does
 not need port 80.
@@ -52,11 +52,11 @@ plus configuration validation in `core/src/config.rs`. Both examples are
 parsed by tests. The client is configured separately; see [Client](#client).
 
 ```sh
-moon-naive config init /etc/moon-naive/config.toml   # private 0600, never overwrites
-moon-naive check-config /etc/moon-naive/config.toml  # structure only
-moon-naive check /etc/moon-naive/config.toml         # full offline preflight
-moon-naive check-transport /etc/moon-naive/config.toml
-moon-naive serve /etc/moon-naive/config.toml
+mona config init /etc/mona/config.toml   # private 0600, never overwrites
+mona check-config /etc/mona/config.toml  # structure only
+mona check /etc/mona/config.toml         # full offline preflight
+mona check-transport /etc/mona/config.toml
+mona serve /etc/mona/config.toml
 ```
 
 `check-config` validates structure. `check` also loads external files (users,
@@ -69,7 +69,7 @@ before `config init`.
 - `domain`: the public host name. A/AAAA must point at a reachable address;
   do not publish AAAA for unreachable IPv6. The website origin must not point
   back at this name.
-- `state_dir` (default `/var/lib/moon-naive`, mode 0700) holds the ACME
+- `state_dir` (default `/var/lib/mona`, mode 0700) holds the ACME
   account, renewal journal and certificate generations. It must persist.
 - Users: `[[proxy.users]]` inline, or a private `credentials_file`. Passwords
   need at least 16 bytes; use 32+ random characters. SHA-256 is not a password
@@ -148,7 +148,7 @@ reconnect. See [security.md](security.md#quic-paths-and-connection-ids).
 
 ### Destination ACL
 
-Add `acl_file = "/etc/moon-naive/acl.toml"` to the existing `[proxy]` table.
+Add `acl_file = "/etc/mona/acl.toml"` to the existing `[proxy]` table.
 The file must be a private (0600) regular file readable by the service user,
 at an absolute path without `..`. Symbolic-link final components, FIFOs,
 non-private modes, oversized files (over 256 KiB, 4096 rules, or 128 port
@@ -214,7 +214,7 @@ the ACME account the first time**:
 ```sh
 gcloud services enable publicca.googleapis.com
 gcloud publicca external-account-keys create --format=json
-moon-naive acme import-eab /private/export.json /private/eab.toml
+mona acme import-eab /private/export.json /private/eab.toml
 ```
 
 `keyId`/`b64MacKey` map to `key_id`/`b64_mac_key` (keep the base64url text).
@@ -229,9 +229,9 @@ for the zone.
 ### ECH
 
 ```sh
-moon-naive ech init CONFIG    # generate keys
-moon-naive ech check CONFIG   # validate keys, public name and outer certificate
-moon-naive ech dns CONFIG     # print the ECHConfigList for DNS HTTPS records and clients
+mona ech init CONFIG    # generate keys
+mona ech check CONFIG   # validate keys, public name and outer certificate
+mona ech dns CONFIG     # print the ECHConfigList for DNS HTTPS records and clients
 ```
 
 ECH uses BoringSSL with an outer `public_name`, keys and a separate outer
@@ -245,11 +245,11 @@ old keys configured until cached DNS records expire (at least the record TTL).
 
 | Path | Mode | Contents | Back up? |
 | --- | --- | --- | --- |
-| `/etc/moon-naive/config.toml` | 0600 | Main configuration, possibly inline secrets | Yes (encrypted) |
-| `/etc/moon-naive/*.toml` (users, DNS, EAB, ACL, ECH keys) | 0600 | Optional private files | Yes (encrypted) |
-| `/var/lib/moon-naive/acme/journal-*.json` | 0600 | ACME account key and credentials, renewal journal, DNS lease intents | Yes; never delete pending intents |
-| `/var/lib/moon-naive/certificates/` | 0700 | Verified certificate generations and `CURRENT` pointer | Yes |
-| `/var/lib/moon-naive/acme/WORKER` | 0600 | Ephemeral renewal heartbeat (rewritten without fsync) | No |
+| `/etc/mona/config.toml` | 0600 | Main configuration, possibly inline secrets | Yes (encrypted) |
+| `/etc/mona/*.toml` (users, DNS, EAB, ACL, ECH keys) | 0600 | Optional private files | Yes (encrypted) |
+| `/var/lib/mona/acme/journal-*.json` | 0600 | ACME account key and credentials, renewal journal, DNS lease intents | Yes; never delete pending intents |
+| `/var/lib/mona/certificates/` | 0700 | Verified certificate generations and `CURRENT` pointer | Yes |
+| `/var/lib/mona/acme/WORKER` | 0600 | Ephemeral renewal heartbeat (rewritten without fsync) | No |
 
 All secret files are read through a private-file reader that rejects
 symbolic-link final components, FIFOs, non-private modes and oversized
@@ -260,9 +260,9 @@ the same `state_dir` at the same time; the journal lock refuses it.
 ## Operations
 
 ```sh
-moon-naive status /etc/moon-naive/config.toml        # certificate expiry, renewal worker heartbeat
-moon-naive acme status /etc/moon-naive/config.toml
-moon-naive acme check-ca /etc/moon-naive/config.toml # read-only directory check
+moon-naive status /etc/mona/config.toml        # certificate expiry, renewal worker heartbeat
+mona acme status /etc/mona/config.toml
+mona acme check-ca /etc/mona/config.toml # read-only directory check
 journalctl -u moon-naive                             # key=value events, no secrets
 ```
 
@@ -276,15 +276,15 @@ If the renewal controller stops while serving, the server restarts it from
 the durable journal with backoff (60 s up to 1 h) and keeps serving the last
 valid certificate. Persistent failures stay visible in `status` and the log.
 After fixing the cause (credentials, trust, DNS), run
-`moon-naive acme retry-certificate CONFIG` with the service stopped if a
+`mona acme retry-certificate CONFIG` with the service stopped if a
 certificate was blocked, or simply wait for the next attempt.
 
 ## Backup, restore and rollback
 
-- **Backup:** `/etc/moon-naive` and `/var/lib/moon-naive` (excluding `WORKER`),
+- **Backup:** `/etc/mona` and `/var/lib/mona` (excluding `WORKER`),
   taken with the service stopped or from a filesystem snapshot.
 - **Restore:** reinstall the binary and unit, restore both directories with
-  the same owner and modes, then run `moon-naive check` before starting.
+  the same owner and modes, then run `mona check` before starting.
   The ACME account is recovered from the journal; no new EAB is needed.
 - **Rollback:** keep the previous binary. Journal version 3 records blocked and
   retired certificates; older binaries that predate it must not be started on
@@ -304,7 +304,7 @@ changing sysctls.
 
 ## Client
 
-`moon-naive-client` is the first-party client for a Moon-naive server. It
+`mona-client` is the first-party client for a Moon-naive server. It
 exposes a local SOCKS5 and HTTP CONNECT proxy on one port and carries every
 local connection over its own authenticated mona (Rupin) CONNECT stream on
 HTTP/2 or HTTP/3. It is not compatible with upstream NaiveProxy servers.
@@ -319,22 +319,22 @@ verification. The client has no HTTP/2, QUIC or TLS implementation of its own
 and no fallback to one: without the engine it refuses to start tunnels.
 
 ```sh
-# From a client release archive (bin/ and lib/moon-naive/ keep their relative layout):
-tar xzf moon-naive-client-VERSION-x86_64-unknown-linux-gnu.tar.gz
-cd moon-naive-client-VERSION-x86_64-unknown-linux-gnu
-sudo install -Dm755 bin/moon-naive-client /usr/local/bin/moon-naive-client
-sudo install -Dm644 lib/moon-naive/libmoon_engine.so /usr/local/lib/moon-naive/libmoon_engine.so
-# Or from source: cargo build --release --locked -p moon-naive-client, build the
+# From a client release archive (bin/ and lib/mona/ keep their relative layout):
+tar xzf mona-client-VERSION-x86_64-unknown-linux-gnu.tar.gz
+cd mona-client-VERSION-x86_64-unknown-linux-gnu
+sudo install -Dm755 bin/mona-client /usr/local/bin/mona-client
+sudo install -Dm644 lib/mona/libmoon_engine.so /usr/local/lib/mona/libmoon_engine.so
+# Or from source: cargo build --release --locked -p mona-client, build the
 # engine with `cargo xtask engine` (see development.md) and set engine_library.
 install -Dm600 client.example.toml ~/.config/moon-naive/client.toml   # then edit
-moon-naive-client check ~/.config/moon-naive/client.toml               # offline validation
-moon-naive-client run ~/.config/moon-naive/client.toml
+mona-client check ~/.config/moon-naive/client.toml               # offline validation
+mona-client run ~/.config/moon-naive/client.toml
 curl --proxy socks5h://127.0.0.1:1080 https://example.org/
 ```
 
 The configuration contains the password, so `run` and `check` refuse files
 that are group- or world-accessible. A systemd user unit is in
-[`deploy/moon-naive-client.service`](../deploy/moon-naive-client.service).
+[`deploy/mona-client.service`](../deploy/mona-client.service).
 
 ### Configuration
 
@@ -349,7 +349,7 @@ rejected.
 | `username`, `password` | required | A user configured on the server; password at least 16 bytes |
 | `transport` | `h2` | `h2`, `h3`, or `h3-then-h2` |
 | `ca_file` | Chrome Root Store | Additional PEM trust anchors (for a private CA); verification cannot be disabled |
-| `ech_config_list` | none | Base64 ECHConfigList from `moon-naive ech dns`; when set, ECH is mandatory |
+| `ech_config_list` | none | Base64 ECHConfigList from `mona ech dns`; when set, ECH is mandatory |
 | `connect_timeout_secs` | 15 | Connection establishment and tunnel setup deadline |
 | `local_handshake_timeout_secs` | 10 | Deadline for the local SOCKS5/HTTP request |
 | `max_tunnels` | 256 | Concurrent local connections; excess connections are closed |
@@ -359,7 +359,7 @@ rejected.
 
 The engine is looked up in this order: `engine_library`, the
 `MOON_NAIVE_ENGINE` environment variable, next to the executable, then
-`../lib/moon-naive/` relative to the executable (the layout of the client
+`../lib/mona/` relative to the executable (the layout of the client
 release archive). The engine's ABI version is checked when it is loaded.
 
 ### Behavior

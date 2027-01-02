@@ -1,6 +1,6 @@
 [package]
-name = "moon-naive-engine"
-description = "Safe Rust bridge to the Moon-naive Chromium Native Engine (libmoon_engine)"
+name = "mona-engine"
+description = "Safe Rust bridge to the Mona Chromium Native Engine (libmoon_engine)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

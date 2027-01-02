@@ -57,7 +57,7 @@ impl<T: DnsProvider + ?Sized> DnsProvider for Box<T> {
     }
 }
 
-use moon_naive_core::config::DnsPropagation;
+use mona_core::config::DnsPropagation;
 
 pub const DEFAULT_DOH_ENDPOINTS: &[&str] = &[
     "https://cloudflare-dns.com/dns-query",
@@ -70,7 +70,7 @@ pub const DEFAULT_DOH_ENDPOINTS: &[&str] = &[
 /// used for zone containment checks.
 pub(super) fn challenge_host(name: &str) -> Result<&str> {
     let host = name.strip_prefix("_acme-challenge.").unwrap_or(name);
-    if !moon_naive_core::policy::valid_dns_name(host) || !host.contains('.') {
+    if !mona_core::policy::valid_dns_name(host) || !host.contains('.') {
         return Err("invalid challenge DNS name".into());
     }
     Ok(host)
@@ -161,7 +161,7 @@ fn unquote_doh_txt(raw: &str) -> String {
 }
 
 pub fn provider_from_config(
-    config: &moon_naive_core::config::Config,
+    config: &mona_core::config::Config,
     http: Http,
 ) -> Result<Box<dyn DnsProvider>> {
     use super::{persist::read_private, porkbun};
@@ -730,7 +730,7 @@ mod tests {
         let mut lease = Lease {
             name: "_acme-challenge.example.test".into(),
             value: "own-value".into(),
-            marker: "moon-naive-acme-test-unique".into(),
+            marker: "mona-acme-test-unique".into(),
             record_id: None,
             borrowed: false,
             ..Lease::default()

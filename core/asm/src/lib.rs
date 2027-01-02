@@ -1,20 +1,16 @@
-//! Unified isolated x86_64 assembly crate (`moon-naive-asm`) for all
-//! pure-memory, non-network hot paths of Moon-naive:
+//! Unified x86_64 assembly crate (`mona-asm`) for memory-side and server hot
+//! paths of Mona:
 //!
 //! - [`auth`]: SHA-256 (SHA-NI / BMI2 / scalar), AVX2 8-way multi-buffer
 //!   HMAC-SHA256, SSE2 branchless constant-time equality, SSSE3 register-only
 //!   58-byte header codec, and explicit zeroization.
 //! - [`codec`]: mona/Rupin record framing state machine (padding budget,
-//!   header/frame encoding, zero-copy streaming `decode_slice`).
+//!   header/frame encoding with SSE2/AVX2 copy, zero-copy streaming `decode_slice`).
 //! - [`policy`]: ASCII DNS label validation, AVX2/scalar 14-range IPv4 CIDR
 //!   filter, IPv6 public unicast filter, and lock-free atomic budget primitives.
 //! - [`server`]: SSE2 CGI-normalized proxy header filter, HTTP/3 uppercase
 //!   header scanner, RFC 9110 token validator, hardware 128-bit token-bucket
 //!   pacing math, and auto-zeroizing QUIC Retry token crypto.
-//!
-//! All `unsafe` assembly calls are isolated inside this single crate so
-//! `moon-naive-core`, `moon-naive`, and `moon-naive-client` stay at
-//! `unsafe_code = "forbid"`.
 
 pub mod auth;
 pub mod codec;

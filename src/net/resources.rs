@@ -1,5 +1,5 @@
 //! Resource ownership: connection credit is never lent to an authenticated stream.
-use moon_naive_core::{
+use mona_core::{
     config::{Config, Limits},
     policy::{Budget, Permit},
 };

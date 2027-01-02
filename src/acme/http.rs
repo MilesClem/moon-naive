@@ -290,7 +290,7 @@ async fn control_socket(host: &str, port: u16) -> std::io::Result<TcpStream> {
         crate::net::connect_candidates(
             addresses,
             Arc::default(),
-            moon_naive_core::config::TcpCongestion::System,
+            mona_core::config::TcpCongestion::System,
         ),
     )
     .await

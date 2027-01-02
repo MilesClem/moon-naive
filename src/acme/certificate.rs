@@ -77,16 +77,16 @@ pub struct Validator {
     roots: Vec<X509>,
 }
 impl Validator {
-    pub fn for_config(config: &moon_naive_core::config::Config) -> Result<Self> {
+    pub fn for_config(config: &mona_core::config::Config) -> Result<Self> {
         let mut validator = Self::new(&config.domain, config.acme.certificate_ca_file.as_deref())?;
         if config.acme.directory_url.is_none()
-            && config.acme.environment == moon_naive_core::config::Environment::Staging
+            && config.acme.environment == mona_core::config::Environment::Staging
         {
             let roots: &[u8] = match config.acme.issuer {
-                moon_naive_core::config::Issuer::Letsencrypt => {
+                mona_core::config::Issuer::Letsencrypt => {
                     include_bytes!("../../assets/le-staging-roots.crt")
                 }
-                moon_naive_core::config::Issuer::Google => {
+                mona_core::config::Issuer::Google => {
                     include_bytes!("../../assets/gts-test-roots.crt")
                 }
             };
@@ -235,7 +235,7 @@ mod tests {
     use super::*;
     #[test]
     fn issuer_test_roots_are_isolated_from_production_and_custom_ca() {
-        use moon_naive_core::config::{Config, Environment, Issuer};
+        use mona_core::config::{Config, Environment, Issuer};
         let mut config = Config::parse(include_str!("../../config.example.toml")).unwrap();
         config.acme.environment = Environment::Staging;
         let google = Validator::for_config(&config).unwrap();

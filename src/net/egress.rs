@@ -1,8 +1,8 @@
 use super::{Config, Result, Stats};
 use base64::Engine;
-use moon_naive_core::acl::{MAX_FILE_BYTES, Policy};
-use moon_naive_core::config::{ProxyKind, ProxyUpstream};
-use moon_naive_core::policy::{Authority, allows_ip};
+use mona_core::acl::{MAX_FILE_BYTES, Policy};
+use mona_core::config::{ProxyKind, ProxyUpstream};
+use mona_core::policy::{Authority, allows_ip};
 use std::{
     net::{IpAddr, SocketAddr},
     sync::{Arc, atomic::Ordering},
@@ -67,7 +67,7 @@ pub(super) struct Egress {
     pub own: Vec<IpAddr>,
     domain: String,
     stats: Arc<Stats>,
-    tcp_congestion: moon_naive_core::config::TcpCongestion,
+    tcp_congestion: mona_core::config::TcpCongestion,
     upstream: Option<Arc<super::egress::NextHop>>,
     pub roots: crate::trust::Roots,
     #[cfg(test)]
@@ -327,7 +327,7 @@ impl Egress {
 pub(crate) async fn connect_candidates(
     addresses: Vec<SocketAddr>,
     stats: Arc<Stats>,
-    algorithm: moon_naive_core::config::TcpCongestion,
+    algorithm: mona_core::config::TcpCongestion,
 ) -> Result<TcpStream, u16> {
     let stream = race_candidates(addresses, move |address| {
         let stats = stats.clone();
@@ -491,13 +491,13 @@ impl pingora_core::protocols::l4::virt::VirtualSocket for Stream {
 /// Fixed next-hop policy and TLS context, prepared once on App::load's blocking
 /// worker. Every connection still gets a fresh SSL object and verifies its peer.
 pub(super) struct NextHop {
-    pub authority: moon_naive_core::policy::Authority,
+    pub authority: mona_core::policy::Authority,
     config: ProxyUpstream,
     tls: Option<boring::ssl::SslConnector>,
 }
 impl NextHop {
     pub fn new(config: ProxyUpstream) -> Result<Self> {
-        let authority = moon_naive_core::policy::Authority::parse(&config.address)?;
+        let authority = mona_core::policy::Authority::parse(&config.address)?;
         let tls = if config.kind == ProxyKind::Https {
             let mut connector = boring::ssl::SslConnector::builder(boring::ssl::SslMethod::tls())?;
             if let Some(ca) = config.ca_file.clone().or_else(crate::trust::system_ca_file) {
@@ -702,7 +702,7 @@ mod tests {
 
     #[tokio::test]
     async fn candidate_fallback_in_both_address_family_orders() {
-        let algorithm = moon_naive_core::config::TcpCongestion::System;
+        let algorithm = mona_core::config::TcpCongestion::System;
         for (bad, good) in [("[::1]:0", "127.0.0.1:0"), ("127.0.0.1:0", "[::1]:0")] {
             let refused = tokio::net::TcpListener::bind(bad).await.unwrap();
             let dead = refused.local_addr().unwrap();
@@ -727,7 +727,7 @@ mod tests {
         let open = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = open.local_addr().unwrap();
         let stats = Arc::new(Stats::default());
-        let algorithm = moon_naive_core::config::TcpCongestion::System;
+        let algorithm = mona_core::config::TcpCongestion::System;
         let stream = connect_candidates(vec![address], stats.clone(), algorithm)
             .await
             .unwrap();
@@ -775,7 +775,7 @@ mod tests {
             let stream = connect_candidates(
                 vec![address],
                 stats.clone(),
-                moon_naive_core::config::TcpCongestion::System,
+                mona_core::config::TcpCongestion::System,
             )
             .await
             .unwrap();
@@ -804,7 +804,7 @@ mod tests {
             connect_candidates(
                 vec![address, open.local_addr().unwrap()],
                 stats.clone(),
-                moon_naive_core::config::TcpCongestion::System,
+                mona_core::config::TcpCongestion::System,
             ),
         )
         .await

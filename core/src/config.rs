@@ -35,7 +35,7 @@ fn schema_version() -> u32 {
     2
 }
 fn state_dir() -> PathBuf {
-    "/var/lib/moon-naive".into()
+    "/var/lib/mona".into()
 }
 
 /// Locally permitted features; each CONNECT still needs authenticated negotiation.
@@ -714,7 +714,7 @@ mod tests {
     fn minimal_single_file_defaults_and_partial_overrides() {
         let c = Config::parse(SAMPLE).unwrap();
         assert_eq!(c.schema_version, 2);
-        assert_eq!(c.state_dir, PathBuf::from("/var/lib/moon-naive"));
+        assert_eq!(c.state_dir, PathBuf::from("/var/lib/mona"));
         assert_eq!(c.listener.tcp, "0.0.0.0:443".parse().unwrap());
         assert_eq!(c.listener.udp, c.listener.tcp);
         assert!(c.listener.h1 && c.listener.h2 && c.listener.h3);

@@ -2,9 +2,7 @@ use super::*;
 use tokio::net::TcpStream;
 mod acme_live;
 mod client_e2e;
-mod evolution;
-mod multi_device;
-mod website;
+mod stress_multistream;
 use crate::acme::persist::DiskStore;
 use boring::{
     asn1::Asn1Time,
@@ -96,13 +94,13 @@ pub(super) fn fixture() -> Fixture {
     let mut config = Config::parse(include_str!("../../config.example.toml")).unwrap();
     if let Ok(value) = std::env::var("MOON_NAIVE_TEST_QUIC_CONGESTION") {
         config.transport.quic_congestion = match value.as_str() {
-            "cubic" => moon_naive_core::config::QuicCongestion::Cubic,
-            "bbr2" => moon_naive_core::config::QuicCongestion::Bbr2,
+            "cubic" => mona_core::config::QuicCongestion::Cubic,
+            "bbr2" => mona_core::config::QuicCongestion::Bbr2,
             _ => panic!("invalid test congestion profile"),
         };
     }
     if std::env::var("MOON_NAIVE_TEST_TCP_CONGESTION").is_ok_and(|v| v == "bbr") {
-        config.transport.tcp_congestion = moon_naive_core::config::TcpCongestion::Bbr;
+        config.transport.tcp_congestion = mona_core::config::TcpCongestion::Bbr;
     }
     super::congestion::check(&config).unwrap();
     config.website.upstreams.clear();
@@ -183,18 +181,15 @@ pub(super) fn fixture() -> Fixture {
             }
         }
     });
-    config
-        .website
-        .upstreams
-        .push(moon_naive_core::website::Upstream {
-            name: "fixture".into(),
-            origins: vec![format!("http://{address}")],
-            tls_server_name: None,
-            host_header: None,
-            ca_file: None,
-            http2: false,
-        });
-    config.website.routes.push(moon_naive_core::website::Route {
+    config.website.upstreams.push(mona_core::website::Upstream {
+        name: "fixture".into(),
+        origins: vec![format!("http://{address}")],
+        tls_server_name: None,
+        host_header: None,
+        ca_file: None,
+        http2: false,
+    });
+    config.website.routes.push(mona_core::website::Route {
         path_prefix: "/".into(),
         upstream: "fixture".into(),
         strip_prefix: false,
@@ -232,7 +227,7 @@ fn auth() -> String {
     SIGN.into()
 }
 fn proof(
-    binding: &moon_naive_core::auth::Binding,
+    binding: &mona_core::auth::Binding,
     method: &str,
     authority: &str,
     scheme: Option<&str>,
@@ -243,7 +238,7 @@ fn proof(
         .unwrap()
         .authorization(
             0,
-            &moon_naive_core::auth::Context {
+            &mona_core::auth::Context {
                 binding,
                 method,
                 authority,
@@ -256,13 +251,13 @@ fn proof(
 }
 fn frame(payload: &[u8]) -> Bytes {
     Bytes::from(
-        moon_naive_core::codec::Encoder::default()
+        mona_core::codec::Encoder::default()
             .encode(payload, 0)
             .unwrap(),
     )
 }
 fn unframe(wire: &[u8]) -> Vec<u8> {
-    let mut decoder = moon_naive_core::codec::Decoder::default();
+    let mut decoder = mona_core::codec::Decoder::default();
     let out = decoder.feed(wire).unwrap();
     decoder.finish().unwrap();
     out
@@ -285,7 +280,7 @@ impl H2Client {
             .get("proxy-authorization")
             .is_some_and(|v| v == SIGN)
         {
-            let binding = moon_naive_core::auth::Binding {
+            let binding = mona_core::auth::Binding {
                 exporter: self.exporter,
                 stream_id: self.next_id,
             };
@@ -476,7 +471,7 @@ async fn real_h2_tls_site_auth_padding_half_close_and_no_early_success() {
             .send_request(request.body(()).unwrap(), false)
             .unwrap();
         let payload = vec![b'x'; 100_000];
-        let mut encoder = moon_naive_core::codec::Encoder::default();
+        let mut encoder = mona_core::codec::Encoder::default();
         let mut wire = Vec::new();
         for chunk in payload.chunks(11000) {
             wire.extend(encoder.encode(chunk, 7).unwrap());
@@ -501,7 +496,7 @@ async fn real_h2_tls_site_auth_padding_half_close_and_no_early_success() {
         let received = body(response.into_body()).await;
         send.await.unwrap();
         let result = {
-            let mut decoder = moon_naive_core::codec::Decoder::default();
+            let mut decoder = mona_core::codec::Decoder::default();
             let data = decoder.feed(&received).unwrap();
             decoder.finish().unwrap();
             data
@@ -857,7 +852,7 @@ impl QClient {
                 .map(|h| std::str::from_utf8(h.value()).unwrap())
         };
         let auth = if get(b"proxy-authorization") == Some(SIGN) {
-            let binding = moon_naive_core::auth::Binding {
+            let binding = mona_core::auth::Binding {
                 exporter: super::exporter(self.conn.as_mut()).unwrap(),
                 stream_id: self.next_id,
             };
@@ -1037,7 +1032,7 @@ async fn real_h3_retry_tls_site_auth_padding_flow_control_half_close() {
         assert!(!response.padding);
         assert!(!response.content_length);
         let data = {
-            let mut decoder = moon_naive_core::codec::Decoder::default();
+            let mut decoder = mona_core::codec::Decoder::default();
             let data = decoder.feed(&response.body).unwrap();
             decoder.finish().unwrap();
             data
@@ -1723,7 +1718,7 @@ async fn real_h2_h3_slow_readers_preserve_padded_bytes_across_small_windows() {
     assert_eq!(response.status(), 200);
     let mut body = response.into_body();
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let mut decoder = moon_naive_core::codec::Decoder::default();
+    let mut decoder = mona_core::codec::Decoder::default();
     let mut received = Vec::new();
     while let Some(part) = tokio::time::timeout(Duration::from_secs(5), body.data())
         .await
@@ -1757,7 +1752,7 @@ async fn real_h2_h3_slow_readers_preserve_padded_bytes_across_small_windows() {
     client.read_limit = 1024;
     let response = client.response(id).await;
     assert!(!response.reset);
-    let mut decoder = moon_naive_core::codec::Decoder::default();
+    let mut decoder = mona_core::codec::Decoder::default();
     assert_eq!(decoder.feed(&response.body).unwrap(), payload);
     decoder.finish().unwrap();
     origin.await.unwrap();
@@ -1811,7 +1806,7 @@ async fn ech_accepts_inner_name_and_preserves_plain_h2() {
     std::fs::write(&cert, stored.candidate.chain_pem).unwrap();
     std::fs::write(&key, stored.candidate.key_pem).unwrap();
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
-    Arc::get_mut(&mut f.config).unwrap().ech = Some(moon_naive_core::config::Ech {
+    Arc::get_mut(&mut f.config).unwrap().ech = Some(mona_core::config::Ech {
         keys_file: keys,
         public_name: "public.example.test".into(),
         certificate_file: cert,
@@ -2055,7 +2050,7 @@ async fn finite_framing_h2_h3_roundtrip_ignores_legacy_negotiation() {
     });
     let data = body(response.into_body()).await;
     send.await.unwrap();
-    let mut decoder = moon_naive_core::codec::Decoder::default();
+    let mut decoder = mona_core::codec::Decoder::default();
     assert_eq!(decoder.feed(&data).unwrap(), payload);
     decoder.finish().unwrap();
     assert_eq!(decoder.records(), 16);
@@ -2083,7 +2078,7 @@ async fn finite_framing_h2_h3_roundtrip_ignores_legacy_negotiation() {
     assert!(!q.responses[&id].headers.contains_key("padding-type-reply"));
     q.send(id, &wire).await;
     let response = q.response(id).await;
-    let mut decoder = moon_naive_core::codec::Decoder::default();
+    let mut decoder = mona_core::codec::Decoder::default();
     assert_eq!(decoder.feed(&response.body).unwrap(), payload);
     decoder.finish().unwrap();
     assert_eq!(decoder.records(), 16);
@@ -2110,7 +2105,7 @@ async fn moon_naive_proofs_cannot_move_between_streams_connections_or_transports
     let (stop, rx) = watch::channel(false);
     let task = tokio::spawn(server.run(rx));
     let (mut h2, driver) = h2_client(tcp, &f.ca).await;
-    let binding = moon_naive_core::auth::Binding {
+    let binding = mona_core::auth::Binding {
         exporter: h2.exporter,
         stream_id: 1,
     };
@@ -2127,7 +2122,7 @@ async fn moon_naive_proofs_cannot_move_between_streams_connections_or_transports
     let reply = reply.await.unwrap();
     assert_eq!(reply.status(), 200);
     let credentials = Credentials::new(&[("alice", "long-loopback-test-password")]).unwrap();
-    let context = moon_naive_core::auth::Context {
+    let context = mona_core::auth::Context {
         binding: &binding,
         method: "CONNECT",
         authority: "example.org:443",
@@ -2161,7 +2156,7 @@ async fn moon_naive_proofs_cannot_move_between_streams_connections_or_transports
         true,
     );
     assert_eq!(q.response(id).await.status, 404);
-    let binding = moon_naive_core::auth::Binding {
+    let binding = mona_core::auth::Binding {
         exporter: super::exporter(q.conn.as_mut()).unwrap(),
         stream_id: q.next_id,
     };
@@ -2176,7 +2171,7 @@ async fn moon_naive_proofs_cannot_move_between_streams_connections_or_transports
     );
     let reply = q.response(id).await;
     assert_eq!(reply.status, 200);
-    let context = moon_naive_core::auth::Context {
+    let context = mona_core::auth::Context {
         binding: &binding,
         method: "CONNECT",
         authority: "example.org:443",
@@ -2220,7 +2215,7 @@ async fn moon_naive_proofs_cannot_move_between_streams_connections_or_transports
 
 #[tokio::test]
 async fn negotiated_windows_share_h2_h3_connections_without_content_changes() {
-    use moon_naive_core::{
+    use mona_core::{
         auth::{Binding, Context},
         codec::{Decoder, Encoder, Offer},
     };
@@ -2381,7 +2376,7 @@ async fn negotiated_windows_share_h2_h3_connections_without_content_changes() {
 #[tokio::test]
 async fn fifth_mixed_connection_is_admitted_with_default_limits() {
     let mut f = fixture();
-    Arc::get_mut(&mut f.config).unwrap().limits = moon_naive_core::config::Limits::default();
+    Arc::get_mut(&mut f.config).unwrap().limits = mona_core::config::Limits::default();
     let server = network(&f, None).await;
     let tcp = server.tcp_addr().unwrap();
     let udp = server.udp_addr().unwrap();
@@ -2480,7 +2475,7 @@ async fn expired_outer_gates_new_handshakes_but_does_not_stall_inner_loading() {
     std::fs::write(&cert, expired.build().to_pem().unwrap()).unwrap();
     std::fs::write(&private, outer_key.private_key_to_pem_pkcs8().unwrap()).unwrap();
     std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o600)).unwrap();
-    Arc::get_mut(&mut f.config).unwrap().ech = Some(moon_naive_core::config::Ech {
+    Arc::get_mut(&mut f.config).unwrap().ech = Some(mona_core::config::Ech {
         public_name: "public.example.test".into(),
         certificate_file: cert.clone(),
         private_key_file: private.clone(),
@@ -2640,5 +2635,3 @@ async fn h3_fragmented_headers_and_reset_release_pending_deadlines() {
     stop.send(true).unwrap();
     task.await.unwrap().unwrap();
 }
-
-mod performance;

@@ -1,17 +1,17 @@
-//! `moon-naive-client` command-line entry point.
-use moon_naive_client::Config;
+//! `mona-client` command-line entry point.
+use mona_client::Config;
 use std::{process::ExitCode, sync::Arc};
 
 const HELP: &str = "Moon-naive client (mona protocol, Rupin profile)
 
-moon-naive-client run <client.toml>     serve local SOCKS5 and HTTP CONNECT
-moon-naive-client check <client.toml>   validate the configuration offline
-moon-naive-client --version
+mona-client run <client.toml>     serve local SOCKS5 and HTTP CONNECT
+mona-client check <client.toml>   validate the configuration offline
+mona-client --version
 
 The configuration holds the proxy password and must be private (mode 0600).
 See docs/usage.md.";
 
-fn load(path: &str) -> Result<moon_naive_client::Settings, String> {
+fn load(path: &str) -> Result<mona_client::Settings, String> {
     use std::io::Read;
     let file = std::fs::File::open(path).map_err(|e| format!("cannot open {path}: {e}"))?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
@@ -41,8 +41,8 @@ fn main() -> ExitCode {
             println!(
                 "Moon-naive client {} ({} protocol, {} profile; Chromium native engine)",
                 env!("CARGO_PKG_VERSION"),
-                moon_naive_core::auth::PROTOCOL,
-                moon_naive_core::auth::PROFILE
+                mona_core::auth::PROTOCOL,
+                mona_core::auth::PROFILE
             );
             Ok(())
         }
@@ -57,7 +57,7 @@ fn main() -> ExitCode {
             );
         }),
         ["run", path] => load(path).and_then(run),
-        _ => Err("usage: moon-naive-client --help".into()),
+        _ => Err("usage: mona-client --help".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -68,7 +68,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(settings: moon_naive_client::Settings) -> Result<(), String> {
+fn run(settings: mona_client::Settings) -> Result<(), String> {
     // A small, fixed runtime: few devices and tunnels per client.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -88,6 +88,6 @@ fn run(settings: moon_naive_client::Settings) -> Result<(), String> {
             tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
             let _ = stop.send(true);
         });
-        moon_naive_client::run(Arc::new(settings), shutdown).await
+        mona_client::run(Arc::new(settings), shutdown).await
     })
 }

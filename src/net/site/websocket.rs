@@ -2,7 +2,7 @@
 use super::{Head, Reply, upstream};
 use crate::net::egress::Stream;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use moon_naive_core::{
+use mona_core::{
     config::Config,
     website::{Route, Upstream},
 };

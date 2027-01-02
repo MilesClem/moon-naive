@@ -6,11 +6,11 @@ use crate::{
     net::{self, Prepared},
     runtime::{self, Control, Mode},
 };
-use moon_naive_core::config::Config;
+use mona_core::config::Config;
 use std::{fs, io::Read, path::Path, sync::Arc, time::Duration};
 use tokio::sync::watch;
 
-const HELP: &str = "Moon-naive server (mona protocol, Rupin profile)\n\nmoon-naive serve <config.toml>\nmoon-naive check <config.toml>\nmoon-naive check-config <config.toml>\nmoon-naive check-transport <config.toml>\nmoon-naive status [config.toml]\nmoon-naive acme <once|run|status|cleanup|check-ca> <config.toml>\nmoon-naive acme import-eab <gcloud-export.json> <eab.toml>\nmoon-naive config init <config.toml>\nmoon-naive config migrate <old.toml> <new.toml>\nmoon-naive ech <init|dns|check> <config.toml>\nmoon-naive --version\n\nserve obtains the first DNS-01 certificate, starts HTTPS websites and H2/H3 proxy, and renews automatically.\ncheck validates local setup without CA/DNS requests or listeners.\nconfig and secret files use TOML; see README.md and docs/usage.md.";
+const HELP: &str = "Moon-naive server (mona protocol, Rupin profile)\n\nmona serve <config.toml>\nmona check <config.toml>\nmona check-config <config.toml>\nmona check-transport <config.toml>\nmoon-naive status [config.toml]\nmona acme <once|run|status|cleanup|check-ca> <config.toml>\nmona acme import-eab <gcloud-export.json> <eab.toml>\nmona config init <config.toml>\nmona config migrate <old.toml> <new.toml>\nmona ech <init|dns|check> <config.toml>\nmona --version\n\nserve obtains the first DNS-01 certificate, starts HTTPS websites and H2/H3 proxy, and renews automatically.\ncheck validates local setup without CA/DNS requests or listeners.\nconfig and secret files use TOML; see README.md and docs/usage.md.";
 
 fn config(path: &str) -> Result<Arc<Config>> {
     let mut text = String::new();
@@ -58,8 +58,8 @@ pub async fn run(args: &[String]) -> Result<()> {
             println!(
                 "Moon-naive {} ({} protocol, {} profile; boringssl/quiche; {}-linux-{})",
                 env!("CARGO_PKG_VERSION"),
-                moon_naive_core::auth::PROTOCOL,
-                moon_naive_core::auth::PROFILE,
+                mona_core::auth::PROTOCOL,
+                mona_core::auth::PROFILE,
                 std::env::consts::ARCH,
                 if cfg!(target_env = "musl") {
                     "musl"
@@ -140,7 +140,7 @@ pub async fn run(args: &[String]) -> Result<()> {
             with_shutdown(move |shutdown| runtime::serve(config, shutdown)).await
         }
         [cmd, rest @ ..] if cmd == "acme" => acme_command(rest).await,
-        _ => Err("usage: moon-naive --help".into()),
+        _ => Err("usage: mona --help".into()),
     }
 }
 fn transport(config: &Config) -> Result<()> {
@@ -198,7 +198,7 @@ async fn acme_command(args: &[String]) -> Result<()> {
         return Ok(());
     }
     let [cmd, path] = args else {
-        return Err("usage: moon-naive acme <command> <config.toml>".into());
+        return Err("usage: mona acme <command> <config.toml>".into());
     };
     let config = config(path)?;
     match cmd.as_str() {

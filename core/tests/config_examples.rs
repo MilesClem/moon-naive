@@ -1,8 +1,8 @@
-use moon_naive_core::config::Config;
+use mona_core::config::Config;
 
 #[test]
 fn shipped_acl_example_parses_without_io() {
-    moon_naive_core::acl::Policy::parse(include_str!("../../acl.example.toml")).unwrap();
+    mona_core::acl::Policy::parse(include_str!("../../acl.example.toml")).unwrap();
 }
 
 #[test]

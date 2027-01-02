@@ -1,4 +1,4 @@
-use moon_naive_core::config::{Config, TransportProfile};
+use mona_core::config::{Config, TransportProfile};
 
 const SAMPLE: &str = include_str!("../../config.example.toml");
 

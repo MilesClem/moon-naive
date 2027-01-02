@@ -16,7 +16,7 @@ mod tunnel;
 
 use crate::Result;
 use bytes::Bytes;
-use moon_naive_core::{
+use mona_core::{
     auth::Credentials,
     config::Config,
     config::TransportProfile,
@@ -40,7 +40,7 @@ pub(crate) const CHUNK: usize = 16 * 1024;
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Clone)]
 pub(crate) struct Head {
-    binding: Option<moon_naive_core::auth::Binding>,
+    binding: Option<mona_core::auth::Binding>,
     client_ip: Option<std::net::IpAddr>,
     method: String,
     authority: String,
@@ -173,7 +173,7 @@ pub(crate) enum Plan {
     Forward(Head, Arc<site::Site>, resources::TunnelLease),
     Tunnel {
         target: egress::Stream,
-        framed: Option<moon_naive_core::codec::Mode>,
+        framed: Option<mona_core::codec::Mode>,
         response: Reply,
         _permit: resources::TunnelLease,
     },
@@ -182,8 +182,6 @@ pub(crate) enum Plan {
 pub struct Stats {
     #[cfg(test)]
     pub h3_driver_iterations: AtomicUsize,
-    #[cfg(test)]
-    pub h3_path_events: AtomicUsize,
     pub h2_connections: AtomicUsize,
     pub h3_connections: AtomicUsize,
     pub dials: AtomicUsize,
@@ -212,12 +210,12 @@ pub(crate) struct App {
     pub idle: Duration,
     pub graceful: Duration,
     early: u32,
-    tcp_congestion: moon_naive_core::config::TcpCongestion,
+    tcp_congestion: mona_core::config::TcpCongestion,
     h1: bool,
     config: Arc<Config>,
     forwards: Arc<forward_cache::Cache<site::Site>>,
     global_site: Arc<site::Site>,
-    endpoint_limits: moon_naive_core::config::Limits,
+    endpoint_limits: mona_core::config::Limits,
     endpoint_index: usize,
     endpoint_name: String,
     h2: bool,
@@ -229,7 +227,7 @@ impl App {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Users {
-            users: Vec<moon_naive_core::config::User>,
+            users: Vec<mona_core::config::User>,
         }
         let users = if config.proxy.users.is_empty() {
             crate::acme::persist::load_toml::<Users>(&config.credentials_file, 512 * 1024)?
@@ -283,7 +281,7 @@ impl App {
             rate: rate::Rate::new(config.effective_listeners()[0].bandwidth_bytes_per_sec)?,
         })
     }
-    fn endpoint(&self, index: usize, endpoint: &moon_naive_core::config::Endpoint) -> Result<Self> {
+    fn endpoint(&self, index: usize, endpoint: &mona_core::config::Endpoint) -> Result<Self> {
         let limits = endpoint.limits.as_ref().expect("effective endpoint limits");
         let resources = self.resources.endpoint(&self.config, limits)?;
         let site = Arc::new(self.site.endpoint(
@@ -477,7 +475,7 @@ impl App {
                 framed: Some(self.config.traffic.select(tunnel.offer())),
                 response: {
                     let mut reply = Reply::tunnel();
-                    let context = moon_naive_core::auth::Context {
+                    let context = mona_core::auth::Context {
                         binding: head
                             .binding
                             .as_ref()
@@ -878,7 +876,7 @@ pub fn acceleration_report() -> String {
         &mut report,
         "cpu_arch={}\ncpu_dispatch=runtime\nheader_scan=memchr-runtime\nauth_crypto={}\ntls_crypto=boringssl-runtime",
         std::env::consts::ARCH,
-        moon_naive_core::auth::backend_name(),
+        mona_core::auth::backend_name(),
     ).unwrap();
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     {
@@ -909,10 +907,6 @@ fn exporter(ssl: &boring::ssl::SslRef) -> Result<[u8; 32]> {
         return Err("moon-naive requires TLS 1.3".into());
     }
     let mut output = [0; 32];
-    ssl.export_keying_material(
-        &mut output,
-        moon_naive_core::auth::EXPORTER_LABEL,
-        Some(b""),
-    )?;
+    ssl.export_keying_material(&mut output, mona_core::auth::EXPORTER_LABEL, Some(b""))?;
     Ok(output)
 }

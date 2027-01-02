@@ -13,7 +13,7 @@ Group=moon-naive
 UMask=0077
 StateDirectory=moon-naive
 StateDirectoryMode=0700
-ExecStart=/usr/local/bin/moon-naive serve /etc/moon-naive/config.toml
+ExecStart=/usr/local/bin/mona serve /etc/mona/config.toml
 Restart=on-failure
 RestartSec=10
 # Initial DNS propagation/CA retries can take time; READY follows certificate validation.
@@ -32,7 +32,7 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-ReadWritePaths=/var/lib/moon-naive
+ReadWritePaths=/var/lib/mona
 
 [Install]
 WantedBy=multi-user.target

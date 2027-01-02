@@ -9,7 +9,7 @@ use crate::{
     },
     net::Prepared,
 };
-use moon_naive_core::config::Config;
+use mona_core::config::Config;
 use std::{sync::Arc, thread::JoinHandle, time::Duration};
 use tokio::sync::{oneshot, watch};
 
@@ -50,7 +50,7 @@ impl Control {
         let (ready_send, ready) = watch::channel(false);
         let (done_send, done) = oneshot::channel();
         let thread = std::thread::Builder::new()
-            .name("moon-naive-acme".into())
+            .name("mona-acme".into())
             .spawn(move || {
                 let result = (|| {
                     let runtime = tokio::runtime::Builder::new_current_thread()

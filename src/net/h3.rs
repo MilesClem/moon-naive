@@ -8,7 +8,7 @@ use super::{
     tunnel::Activity,
 };
 use bytes::BytesMut;
-use moon_naive_core::policy::{Budget, Permit};
+use mona_core::policy::{Budget, Permit};
 use pingora_core::protocols::http::HttpTask;
 use quiche::h3::NameValue;
 use std::{
@@ -363,7 +363,7 @@ struct BridgeLimits {
 }
 async fn bridge_charged(
     target: super::egress::Stream,
-    framed: Option<moon_naive_core::codec::Mode>,
+    framed: Option<mona_core::codec::Mode>,
     incoming: mpsc::Receiver<Bytes>,
     outgoing: mpsc::Sender<Bytes>,
     limits: BridgeLimits,
@@ -445,8 +445,8 @@ pub(super) async fn serve(
     let mut body_buffer = BytesMut::new();
     let mut raw_key = [0; 32];
     boring::rand::rand_bytes(&mut raw_key)?;
-    let key = moon_naive_asm::server::RetryTokenKey::from_key32(&raw_key);
-    moon_naive_asm::auth::zeroize(&mut raw_key);
+    let key = mona_asm::server::RetryTokenKey::from_key32(&raw_key);
+    mona_asm::auth::zeroize(&mut raw_key);
     let mut h3_config = quiche::h3::Config::new()?;
     h3_config.enable_extended_connect(true);
     h3_config.set_max_field_section_size(32768);
@@ -595,12 +595,11 @@ pub(super) async fn serve(
                             }
                             match parse_head(&list) {
                                 Ok(mut head) => {
-                                    head.binding = client.exporter.map(|exporter| {
-                                        moon_naive_core::auth::Binding {
+                                    head.binding =
+                                        client.exporter.map(|exporter| mona_core::auth::Binding {
                                             exporter,
                                             stream_id: id,
-                                        }
-                                    });
+                                        });
                                     head.client_ip = client
                                         .conn
                                         .path_stats()
@@ -735,10 +734,6 @@ pub(super) async fn serve(
             }
             let path_events = drain_path_events(&mut client.conn);
             send_again |= path_events == 64;
-            #[cfg(test)]
-            app.stats
-                .h3_path_events
-                .fetch_add(path_events, std::sync::atomic::Ordering::Relaxed);
             if let Some(t) = client.conn.timeout_instant() {
                 deadline = deadline.min(t);
             }
@@ -1202,7 +1197,7 @@ fn parse_head(headers: &[quiche::h3::Header]) -> Result<Head> {
     let mut pseudo = std::collections::HashSet::new();
     for field in headers {
         let name = std::str::from_utf8(field.name())?;
-        if moon_naive_asm::server::has_ascii_upper(name.as_bytes()) {
+        if mona_asm::server::has_ascii_upper(name.as_bytes()) {
             return Err("H3 uppercase header name".into());
         }
         if name.starts_with(':') {
@@ -1232,7 +1227,7 @@ fn parse_head(headers: &[quiche::h3::Header]) -> Result<Head> {
 }
 #[cfg(test)]
 fn mint(key: &[u8; 32], from: SocketAddr, original: &[u8], server: &[u8]) -> Vec<u8> {
-    moon_naive_asm::server::RetryTokenKey::from_key32(key).mint(
+    mona_asm::server::RetryTokenKey::from_key32(key).mint(
         crate::acme::now(),
         from,
         original,
@@ -1241,7 +1236,7 @@ fn mint(key: &[u8; 32], from: SocketAddr, original: &[u8], server: &[u8]) -> Vec
 }
 #[cfg(test)]
 fn validate(key: &[u8; 32], from: SocketAddr, server: &[u8], token: &[u8]) -> Option<Vec<u8>> {
-    moon_naive_asm::server::RetryTokenKey::from_key32(key).validate(
+    mona_asm::server::RetryTokenKey::from_key32(key).validate(
         crate::acme::now(),
         from,
         server,

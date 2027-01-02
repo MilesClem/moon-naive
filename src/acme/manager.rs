@@ -11,7 +11,7 @@ use instant_acme::{
     Account, AuthorizationStatus, CertificateIdentifier, ChallengeType, Identifier, NewOrder,
     OrderStatus,
 };
-use moon_naive_core::config::Config;
+use mona_core::config::Config;
 use rustls_pki_types::CertificateDer;
 use std::{sync::atomic::Ordering, time::Duration};
 
@@ -60,7 +60,7 @@ struct JournalSpec<'a> {
     directory: &'a str,
     dns_identity: &'a str,
     requires_eab: bool,
-    eab_inline: Option<&'a moon_naive_core::config::EabCredentials>,
+    eab_inline: Option<&'a mona_core::config::EabCredentials>,
     eab_file: Option<&'a std::path::Path>,
 }
 
@@ -763,7 +763,7 @@ impl<P: DnsProvider> Manager<P> {
                     Lease {
                         name,
                         value,
-                        marker: format!("moon-naive-acme-{:016x}", random_below(u64::MAX)?),
+                        marker: format!("mona-acme-{:016x}", random_below(u64::MAX)?),
                         phase: LeasePhase::Preparing,
                         ..Lease::default()
                     }

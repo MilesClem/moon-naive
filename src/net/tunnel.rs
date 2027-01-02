@@ -204,7 +204,7 @@ mod tests {
 }
 
 // Negotiated framing; website WebSockets are raw from the start.
-use moon_naive_core::codec::{Encoder, HEADER, MAX_PAYLOAD, MAX_WIRE, Mode};
+use mona_core::codec::{Encoder, HEADER, MAX_PAYLOAD, MAX_WIRE, Mode};
 pub(super) struct TunnelDownload {
     encoder: Option<Encoder>,
     entropy: [u8; 32],
@@ -290,12 +290,12 @@ impl TunnelDownload {
 /// Borrow payload slices from the transport input instead of collecting a Vec.
 /// Finite modes drop parser state after the initial window; sparse modes retain it.
 pub(super) struct TunnelDecoder {
-    decoder: Option<moon_naive_core::codec::Decoder>,
+    decoder: Option<mona_core::codec::Decoder>,
 }
 impl TunnelDecoder {
     pub(super) fn new(framed: Option<Mode>) -> Self {
         Self {
-            decoder: framed.map(moon_naive_core::codec::Decoder::new),
+            decoder: framed.map(mona_core::codec::Decoder::new),
         }
     }
     pub(super) async fn write_to(
@@ -389,7 +389,7 @@ mod framing_tests {
     async fn initial_records_are_bounded_then_raw_without_further_entropy() {
         for framed in [false, true] {
             let mut download = TunnelDownload::new(framed.then(Mode::default)).unwrap();
-            let mut decoder = moon_naive_core::codec::Decoder::default();
+            let mut decoder = mona_core::codec::Decoder::default();
             let mut entropy_at_cutoff = None;
             let mut overhead = 0;
             for i in 0..80 {
@@ -411,10 +411,7 @@ mod framing_tests {
                         overhead += wire.len() - payload.len();
                         assert!(
                             usize::from(wire[2])
-                                <= usize::from(moon_naive_core::codec::padding_limit(
-                                    i,
-                                    payload.len()
-                                ))
+                                <= usize::from(mona_core::codec::padding_limit(i, payload.len()))
                         );
                     } else {
                         assert_eq!(wire.as_ref(), payload);
@@ -523,7 +520,7 @@ mod sparse_tests {
     async fn dense_reads_use_no_padding_rng_and_sparse_payload_remains_exact() {
         let mode = Mode::from_bits(6).unwrap();
         let mut download = TunnelDownload::new(Some(mode)).unwrap();
-        let mut decoder = moon_naive_core::codec::Decoder::new(mode);
+        let mut decoder = mona_core::codec::Decoder::new(mode);
         for _ in 0..40 {
             let payload = vec![1; MAX_PAYLOAD];
             let wire = download

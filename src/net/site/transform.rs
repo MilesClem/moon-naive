@@ -59,7 +59,7 @@ pub(super) fn protocols<'a>(
     Ok(tokens)
 }
 pub(super) fn valid_token(token: &str) -> bool {
-    moon_naive_asm::server::valid_http_token(token)
+    mona_asm::server::valid_http_token(token)
 }
 
 #[cfg(test)]

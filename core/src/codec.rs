@@ -65,16 +65,16 @@ impl Mode {
     }
 }
 pub fn padding_limit(completed: u8, payload: usize) -> u8 {
-    moon_naive_asm::codec::padding_limit(Mode::default().bits(), completed, 0, payload)
+    mona_asm::codec::padding_limit(Mode::default().bits(), completed, 0, payload)
 }
 #[derive(Default)]
 pub struct Encoder {
-    state: moon_naive_asm::codec::CodecState,
+    state: mona_asm::codec::CodecState,
 }
 impl Encoder {
     pub fn new(mode: Mode) -> Self {
         Self {
-            state: moon_naive_asm::codec::CodecState::new(mode.bits()),
+            state: mona_asm::codec::CodecState::new(mode.bits()),
         }
     }
     pub fn is_raw(&self) -> bool {
@@ -84,7 +84,7 @@ impl Encoder {
         self.state.is_initial()
     }
     pub fn padding_limit(&self, payload: usize) -> u8 {
-        moon_naive_asm::codec::padding_limit(
+        mona_asm::codec::padding_limit(
             self.state.mode_bits,
             self.state.records,
             self.state.credit,
@@ -96,20 +96,20 @@ impl Encoder {
         payload: usize,
         padding: u8,
     ) -> Result<Option<[u8; HEADER]>, &'static str> {
-        moon_naive_asm::codec::encode_header(&mut self.state, payload, padding)
+        mona_asm::codec::encode_header(&mut self.state, payload, padding)
     }
     pub fn encode(&mut self, payload: &[u8], padding: u8) -> Result<Vec<u8>, &'static str> {
-        moon_naive_asm::codec::encode_frame_vec(&mut self.state, payload, padding)
+        mona_asm::codec::encode_frame_vec(&mut self.state, payload, padding)
     }
 }
 #[derive(Default)]
 pub struct Decoder {
-    inner: moon_naive_asm::codec::DecoderState,
+    inner: mona_asm::codec::DecoderState,
 }
 impl Decoder {
     pub fn new(mode: Mode) -> Self {
         Self {
-            inner: moon_naive_asm::codec::DecoderState::new(mode.bits()),
+            inner: mona_asm::codec::DecoderState::new(mode.bits()),
         }
     }
     pub fn is_raw(&self) -> bool {
@@ -117,7 +117,7 @@ impl Decoder {
     }
     /// Borrow from the transport input without payload allocation/copy.
     pub fn decode_slice<'a>(&mut self, input: &'a [u8]) -> Result<(usize, &'a [u8]), &'static str> {
-        moon_naive_asm::codec::decode_slice(&mut self.inner, input)
+        mona_asm::codec::decode_slice(&mut self.inner, input)
     }
     pub fn feed(&mut self, input: &[u8]) -> Result<Vec<u8>, &'static str> {
         let mut out = Vec::with_capacity(input.len());

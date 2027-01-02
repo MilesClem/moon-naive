@@ -244,7 +244,7 @@ pub fn check_engine(library: &Path) -> Result<()> {
 }
 
 /// Client release: the glibc client executable plus the engine it loads from
-/// `../lib/moon-naive/`. A static musl executable cannot load the engine.
+/// `../lib/mona/`. A static musl executable cannot load the engine.
 pub fn dist_client(client: &Path, library: &Path, directory: &Path) -> Result<()> {
     const CLIENT_TARGET: &str = "x86_64-unknown-linux-gnu";
     let client = fs::canonicalize(client)?;
@@ -269,16 +269,12 @@ pub fn dist_client(client: &Path, library: &Path, directory: &Path) -> Result<()
     )?;
     let output = output(directory)?;
     let stage = output.join(format!(
-        "moon-naive-client-{}-{CLIENT_TARGET}",
+        "mona-client-{}-{CLIENT_TARGET}",
         env!("CARGO_PKG_VERSION")
     ));
     fs::create_dir(&stage)?;
-    copy(&client, &stage.join("bin/moon-naive-client"), true)?;
-    copy(
-        &library,
-        &stage.join("lib/moon-naive/libmoon_engine.so"),
-        false,
-    )?;
+    copy(&client, &stage.join("bin/mona-client"), true)?;
+    copy(&library, &stage.join("lib/mona/libmoon_engine.so"), false)?;
     for (source, destination) in [
         ("README.md", "README.md"),
         ("LICENSE", "LICENSE"),
@@ -300,7 +296,7 @@ pub fn dist_client(client: &Path, library: &Path, directory: &Path) -> Result<()
     ] {
         copy(&root().join(path), &stage.join(path), false)?;
     }
-    notices(&stage, "moon-naive-client", CLIENT_TARGET)?;
+    notices(&stage, "mona-client", CLIENT_TARGET)?;
     let read = |path: &str| -> Result<String> {
         Ok(fs::read_to_string(root().join(path))?.trim().to_owned())
     };
@@ -337,9 +333,9 @@ pub fn dist(binary: &Path, directory: &Path) -> Result<()> {
     )?;
     require_static_elf(&fs::read(&binary)?)?;
     let output = output(directory)?;
-    let stage = output.join(format!("moon-naive-{}-{TARGET}", env!("CARGO_PKG_VERSION")));
+    let stage = output.join(format!("mona-{}-{TARGET}", env!("CARGO_PKG_VERSION")));
     fs::create_dir(&stage)?;
-    copy(&binary, &stage.join("moon-naive"), true)?;
+    copy(&binary, &stage.join("mona"), true)?;
     for (source, destination, executable) in [
         ("README.md", "README.md", false),
         ("docs/architecture.md", "docs/architecture.md", false),
@@ -348,12 +344,8 @@ pub fn dist(binary: &Path, directory: &Path) -> Result<()> {
         ("docs/security.md", "docs/security.md", false),
         ("docs/development.md", "docs/development.md", false),
         ("LICENSE", "LICENSE", false),
-        (
-            "deploy/moon-naive.service",
-            "deploy/moon-naive.service",
-            false,
-        ),
-        ("deploy/moon-naive.openrc", "deploy/moon-naive.openrc", true),
+        ("deploy/mona.service", "deploy/mona.service", false),
+        ("deploy/mona.openrc", "deploy/mona.openrc", true),
         ("config.example.toml", "config.example.toml", false),
         (
             "config.dual.example.toml",
@@ -377,7 +369,7 @@ pub fn dist(binary: &Path, directory: &Path) -> Result<()> {
             )?;
         }
     }
-    notices(&stage, "moon-naive", TARGET)?;
+    notices(&stage, "mona", TARGET)?;
     let sources = audit::SOURCES
         .iter()
         .map(|(name, url, revision)| serde_json::json!({"name":name,"url":url,"revision":revision}))
@@ -452,7 +444,7 @@ fn notices(stage: &Path, package: &str, target: &str) -> Result<()> {
     } else {
         "Rust runtime"
     };
-    let engine = if package == "moon-naive-client" {
+    let engine = if package == "mona-client" {
         "The bundled Chromium engine's license is licenses/Chromium-LICENSE.txt.\n"
     } else {
         ""
@@ -582,7 +574,7 @@ fn source_snapshot(repo: &Path, stage: &Path, revision: &str) -> Result<String> 
 pub fn source(directory: &Path, revision: &str) -> Result<()> {
     audit::sources()?;
     let output = output(directory)?;
-    let stage = output.join(format!("moon-naive-{}-source", env!("CARGO_PKG_VERSION")));
+    let stage = output.join(format!("mona-{}-source", env!("CARGO_PKG_VERSION")));
     fs::create_dir(&stage)?;
     source_snapshot(&root(), &stage, revision)?;
     archive(&stage, &output)

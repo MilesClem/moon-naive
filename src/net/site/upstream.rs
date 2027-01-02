@@ -1,8 +1,8 @@
 //! Fixed configuration origins; async bounded DNS, Pingora peers/pools and passive failover.
 use super::{Result, Website};
 use crate::net::egress::Egress;
-use moon_naive_core::policy::Authority;
-use moon_naive_core::{config::Config, website::Upstream};
+use mona_core::policy::Authority;
+use mona_core::{config::Config, website::Upstream};
 use pingora_core::{
     connectors::L4Connect,
     protocols::l4::{stream::Stream as L4, virt::VirtualSocketStream},
@@ -28,7 +28,7 @@ pub(super) struct Pool {
     frontends: Vec<SocketAddr>,
     node_domain: String,
     public_addresses: Vec<std::net::IpAddr>,
-    tcp_congestion: moon_naive_core::config::TcpCongestion,
+    tcp_congestion: mona_core::config::TcpCongestion,
     group: u64,
 }
 struct Origin {
@@ -306,7 +306,7 @@ pub(super) fn clean_response(header: &mut pingora_http::ResponseHeader) {
 #[derive(Debug)]
 struct ResolvedConnector {
     addresses: Vec<SocketAddr>,
-    algorithm: moon_naive_core::config::TcpCongestion,
+    algorithm: mona_core::config::TcpCongestion,
     deadline: Duration,
     next: AtomicUsize,
 }
@@ -544,7 +544,7 @@ mod tests {
 #[cfg(test)]
 mod acl_tests {
     use super::*;
-    use moon_naive_core::config::{ProxyKind, ProxyUpstream};
+    use mona_core::config::{ProxyKind, ProxyUpstream};
     use pingora_core::upstreams::peer::Peer;
     use std::os::unix::fs::PermissionsExt;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

@@ -1,4 +1,4 @@
-use moon_naive_core::{
+use mona_core::{
     auth::{Binding, Context, Credentials},
     codec::{Decoder, Mode, Offer},
 };

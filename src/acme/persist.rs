@@ -322,7 +322,7 @@ pub fn write_private_new(destination: &Path, bytes: &[u8]) -> Result<()> {
     let mut random = [0; 16];
     boring::rand::rand_bytes(&mut random)?;
     let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
-    let temporary = parent.join(format!(".moon-naive-private-{suffix}.tmp"));
+    let temporary = parent.join(format!(".mona-private-{suffix}.tmp"));
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)

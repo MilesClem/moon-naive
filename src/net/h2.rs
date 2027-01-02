@@ -89,7 +89,7 @@ pub(super) async fn serve(
         .h2_connections
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut rejected = 0;
-    let local = moon_naive_core::policy::Budget::new(app.profile.max_streams() as usize)?;
+    let local = mona_core::policy::Budget::new(app.profile.max_streams() as usize)?;
     let mut draining = false;
     loop {
         tokio::select! {
@@ -123,7 +123,7 @@ async fn process(
     let head = {
         let req = session.req_header();
         Head {
-            binding: exporter.map(|exporter| moon_naive_core::auth::Binding {
+            binding: exporter.map(|exporter| mona_core::auth::Binding {
                 exporter,
                 stream_id: session.stream_id(),
             }),
@@ -250,7 +250,7 @@ async fn admit_until_closed(
 #[cfg(test)]
 mod admission_tests {
     use super::*;
-    use moon_naive_core::policy::Budget;
+    use mona_core::policy::Budget;
     use std::{cell::Cell, future};
 
     #[tokio::test]

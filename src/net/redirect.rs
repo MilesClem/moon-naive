@@ -3,7 +3,7 @@ use super::Result;
 use bytes::Bytes;
 use http_body_util::Full;
 use hyper::{Request, Response, body::Incoming, service::service_fn};
-use moon_naive_core::{config::Config, policy::Budget};
+use mona_core::{config::Config, policy::Budget};
 use std::{sync::Arc, time::Duration};
 use tokio::{net::TcpListener, sync::watch};
 pub(super) async fn serve(

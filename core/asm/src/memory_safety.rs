@@ -1,5 +1,5 @@
 //! Comprehensive memory-safety, ABI-compliance, zeroization, and cross-tier
-//! equivalence tests for the unified `moon-naive-asm` crate (`auth`, `codec`,
+//! equivalence tests for the unified `mona-asm` crate (`auth`, `codec`,
 //! `policy`).
 
 use crate::auth::{self, KeyGroup8, KeySet, KeyedHmac, Sha256};
@@ -1535,7 +1535,7 @@ fn policy_asm_matches_fallback_and_handles_concurrent_budget() {
 // =============================================================================
 
 #[test]
-#[ignore = "microbenchmark: run with `cargo test --release -p moon-naive-asm bench_all_asm -- --ignored --nocapture`"]
+#[ignore = "microbenchmark: run with `cargo test --release -p mona-asm bench_all_asm -- --ignored --nocapture`"]
 fn bench_all_asm() {
     use std::hint::black_box;
     use std::time::Instant;

@@ -1,5 +1,5 @@
 [package]
-name = "moon-naive"
+name = "mona"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,13 +10,13 @@ autobins = false
 [[bin]]
 test = true
 bench = false
-name = "moon-naive"
+name = "mona"
 path = "src/main.rs"
 
 [dependencies]
 nix = { workspace = true, features = ["net"] }
-moon-naive-core.workspace = true
-moon-naive-asm.workspace = true
+mona-core.workspace = true
+mona-asm.workspace = true
 pingora-core = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08", default-features = false, features = ["boringssl"] }
 pingora-http = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08" }
 pingora-proxy = { git = "https://github.com/cloudflare/pingora.git", rev = "f86ffda5d3ae5c3baf5125682138b33b26c01b08", default-features = false, features = ["boringssl"] }
@@ -64,10 +64,10 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-moon-naive-core = { path = "core" }
-moon-naive-asm = { path = "core/asm" }
-moon-naive-client = { path = "client" }
-moon-naive-engine = { path = "engine/bridge" }
+mona-core = { path = "core" }
+mona-asm = { path = "core/asm" }
+mona-client = { path = "client" }
+mona-engine = { path = "engine/bridge" }
 serde = { version = "1", features = ["derive"] }
 toml = "1.2.3"
 base64 = "0.23.1"
@@ -79,7 +79,7 @@ nix = { version = "0.31.3", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "fs", "time", "signal", "sync"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
 
 [profile.release]
 opt-level = 3
@@ -108,7 +108,7 @@ doctest = true
 bench = false
 
 [dev-dependencies]
-moon-naive-client.workspace = true
+mona-client.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

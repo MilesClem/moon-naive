@@ -1,8 +1,8 @@
 #!/sbin/openrc-run
-name="moon-naive"
+name="mona"
 description="Moon-naive server (mona H2/H3 proxy, website and DNS-01 certificates)"
-command="/usr/local/bin/moon-naive"
-command_args="serve /etc/moon-naive/config.toml"
+command="/usr/local/bin/mona"
+command_args="serve /etc/mona/config.toml"
 command_user="moon-naive:moon-naive"
 directory="/"
 supervisor="supervise-daemon"

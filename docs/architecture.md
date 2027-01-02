@@ -8,11 +8,11 @@ control-plane service, sidecar or inter-process RPC.
 
 | Crate | Path | Role |
 | --- | --- | --- |
-| `moon-naive` | `src/` | Server binary and library: listeners, TLS/QUIC, website, tunnels, ACME |
-| `moon-naive-core` | `core/` | Pure logic: configuration, ACL, per-stream authentication, record codec, ingress classification, destination policy. No I/O |
-| `moon-naive-asm` | `core/asm/` | Unified isolated x86_64 assembly crate (`auth`, `codec`, `policy`): SHA-NI/AVX2/BMI2/SSSE3, record framing state machine, DNS/CIDR/budget primitives |
-| `moon-naive-client` | `client/` | Client binary and library: local SOCKS5/HTTP CONNECT, mona proofs and records, transport policy |
-| `moon-naive-engine` | `engine/bridge/` | Safe Rust wrapper over the C ABI of `libmoon_engine.so` (isolated `unsafe` FFI boundary) |
+| `mona` | `src/` | Server binary and library: listeners, TLS/QUIC, website, tunnels, ACME |
+| `mona-core` | `core/` | Pure logic: configuration, ACL, per-stream authentication, record codec, ingress classification, destination policy. No I/O |
+| `mona-asm` | `core/asm/` | Unified isolated x86_64 assembly crate (`auth`, `codec`, `policy`): SHA-NI/AVX2/BMI2/SSSE3, record framing state machine, DNS/CIDR/budget primitives |
+| `mona-client` | `client/` | Client binary and library: local SOCKS5/HTTP CONNECT, mona proofs and records, transport policy |
+| `mona-engine` | `engine/bridge/` | Safe Rust wrapper over the C ABI of `libmoon_engine.so` (isolated `unsafe` FFI boundary) |
 | Chromium native engine | `engine/` | Chromium's network stack as a shared library: TLS, H2, QUIC/H3, socket pools, cert verification |
 | `xtask` | `tools/xtask/` | Verification, vector and source audits, TFO audit, engine builds, packaging |
 

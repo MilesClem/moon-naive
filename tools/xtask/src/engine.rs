@@ -388,7 +388,7 @@ pub fn interop(args: &[String]) -> Result<()> {
     command
         .current_dir(root())
         .env(moon_engine_env(), &library)
-        .args(["test", "--locked", "-p", "moon-naive", "--lib"]);
+        .args(["test", "--locked", "-p", "mona", "--lib"]);
     if release {
         command.arg("--release");
     }

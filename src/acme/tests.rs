@@ -189,7 +189,7 @@ impl super::dns::DnsProvider for OfflineDns {
 /// original, possibly single-use, EAB secret.
 #[tokio::test]
 async fn existing_account_recovers_without_original_eab() {
-    use moon_naive_core::config::{Config, Issuer};
+    use mona_core::config::{Config, Issuer};
     let root = tempfile::tempdir().unwrap();
     let mut config = Config::parse(include_str!("../../config.example.toml")).unwrap();
     config.acme.accept_terms = true;

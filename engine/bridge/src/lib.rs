@@ -149,7 +149,7 @@ static LOADING: Mutex<()> = Mutex::new(());
 
 /// Candidate library paths in lookup order: the explicit path, then
 /// `$MOON_NAIVE_ENGINE`, then next to the running executable, then
-/// `<exe dir>/../lib/moon-naive/`.
+/// `<exe dir>/../lib/mona/`.
 pub fn library_candidates(explicit: Option<&Path>) -> Vec<PathBuf> {
     if let Some(path) = explicit {
         return vec![path.to_path_buf()];
@@ -163,7 +163,7 @@ pub fn library_candidates(explicit: Option<&Path>) -> Vec<PathBuf> {
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
     {
         candidates.push(dir.join(LIBRARY_NAME));
-        candidates.push(dir.join("../lib/moon-naive").join(LIBRARY_NAME));
+        candidates.push(dir.join("../lib/mona").join(LIBRARY_NAME));
     }
     candidates
 }

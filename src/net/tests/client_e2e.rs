@@ -11,7 +11,7 @@
 //! authenticated CONNECTs for public names to a loopback origin, and the
 //! confirmation fault injection (`test_confirmation`).
 use super::*;
-use moon_naive_client::Config as ClientConfig;
+use mona_client::Config as ClientConfig;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const PASSWORD: &str = "long-loopback-test-password";
@@ -63,11 +63,7 @@ impl Client {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (stop, shutdown) = watch::channel(false);
-        let task = tokio::spawn(moon_naive_client::serve(
-            Arc::new(settings),
-            listener,
-            shutdown,
-        ));
+        let task = tokio::spawn(mona_client::serve(Arc::new(settings), listener, shutdown));
         Self {
             address,
             stop,
@@ -407,7 +403,7 @@ fn enable_ech(f: &mut Fixture) -> String {
     std::fs::write(&cert, stored.candidate.chain_pem).unwrap();
     std::fs::write(&key, stored.candidate.key_pem).unwrap();
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
-    Arc::get_mut(&mut f.config).unwrap().ech = Some(moon_naive_core::config::Ech {
+    Arc::get_mut(&mut f.config).unwrap().ech = Some(mona_core::config::Ech {
         keys_file: keys,
         public_name: "public.example.test".into(),
         certificate_file: cert,

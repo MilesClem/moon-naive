@@ -31,18 +31,18 @@ from a client release archive or built with `cargo xtask engine` (Python 3,
 Ninja, curl; see [docs/development.md](docs/development.md#chromium-native-engine)).
 
 ```sh
-cargo build --release --locked -p moon-naive -p moon-naive-client
+cargo build --release --locked -p mona -p mona-client
 
 # Server
-./target/release/moon-naive config init /etc/moon-naive/config.toml
+./target/release/mona config init /etc/mona/config.toml
 #   edit domain, users, website origin, DNS and (first registration only) EAB credentials,
 #   then set accept_terms = true after reading the CA terms
-./target/release/moon-naive check /etc/moon-naive/config.toml
-./target/release/moon-naive serve /etc/moon-naive/config.toml
+./target/release/mona check /etc/mona/config.toml
+./target/release/mona serve /etc/mona/config.toml
 
 # Client
 install -m600 client.example.toml client.toml   # edit server, username, password
-MOON_NAIVE_ENGINE=/path/to/libmoon_engine.so ./target/release/moon-naive-client run client.toml
+MOON_NAIVE_ENGINE=/path/to/libmoon_engine.so ./target/release/mona-client run client.toml
 curl --proxy socks5h://127.0.0.1:1080 https://example.org/
 ```
 

@@ -90,7 +90,7 @@ async fn live(outer: bool) {
     drop((tcp, udp));
     if outer {
         let (cert, key) = env.outer(5);
-        config.ech = Some(moon_naive_core::config::Ech {
+        config.ech = Some(mona_core::config::Ech {
             public_name: "public.example.test".into(),
             certificate_file: cert,
             private_key_file: key,

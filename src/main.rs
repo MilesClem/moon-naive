@@ -2,7 +2,7 @@ use std::process::ExitCode;
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    match moon_naive::cli::run(&args).await {
+    match mona::cli::run(&args).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(_) => {
             eprintln!(

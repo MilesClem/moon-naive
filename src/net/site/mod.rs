@@ -1,13 +1,11 @@
 //! Shared Pingora website engine. H2 enters directly; H3 uses a bounded memory bridge.
-#[cfg(test)]
-mod bench;
 mod bridge;
 mod transform;
 mod upstream;
 pub(super) mod websocket;
 use super::{Head, Reply, Result};
 use bytes::Bytes;
-use moon_naive_core::{
+use mona_core::{
     config::Config,
     ingress::{is_proxy_header, normalized_header_eq},
     website::Website,
@@ -23,13 +21,7 @@ use pingora_core::{
 };
 use pingora_http::{RequestHeader, ResponseHeader};
 use pingora_proxy::{HttpProxy, ProxyHttp, ProxyWarnLogContext, Session};
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 // Client-supplied forwarding identity is discarded before trusted values are added.
@@ -192,9 +184,7 @@ pub(crate) struct Site {
     endpoint_views: std::sync::Mutex<std::collections::HashMap<String, Arc<Site>>>,
     idle: Duration,
     endpoint_tunnels:
-        Arc<std::sync::RwLock<std::collections::HashMap<String, moon_naive_core::policy::Budget>>>,
-    #[cfg(test)]
-    stats: Arc<WebStats>,
+        Arc<std::sync::RwLock<std::collections::HashMap<String, mona_core::policy::Budget>>>,
 }
 pub(super) enum Input {
     Data(Bytes),
@@ -209,7 +199,7 @@ pub(super) struct Exchange {
 #[derive(Clone)]
 struct EndpointAltSvc(Option<String>);
 #[derive(Clone)]
-struct EndpointTunnels(moon_naive_core::policy::Budget);
+struct EndpointTunnels(mona_core::policy::Budget);
 struct ListenerPolicy {
     name: String,
     bind: std::net::SocketAddr,
@@ -239,20 +229,12 @@ struct Router {
     domain: String,
     public_name: Option<String>,
     pools: Vec<Arc<upstream::Pool>>,
-    routes: Vec<(moon_naive_core::website::Route, usize)>,
+    routes: Vec<(mona_core::website::Route, usize)>,
     listeners: Vec<ListenerPolicy>,
     endpoint_tunnels:
-        Arc<std::sync::RwLock<std::collections::HashMap<String, moon_naive_core::policy::Budget>>>,
+        Arc<std::sync::RwLock<std::collections::HashMap<String, mona_core::policy::Budget>>>,
     forward: Option<upstream::ForwardOrigin>,
-    tunnels: Option<moon_naive_core::policy::Budget>,
-    stats: Arc<WebStats>,
-}
-#[derive(Default)]
-pub struct WebStats {
-    pub requests: AtomicUsize,
-    pub upstream_connections: AtomicUsize,
-    pub upstream_reuses: AtomicUsize,
-    pub upstream_failures: AtomicUsize,
+    tunnels: Option<mona_core::policy::Budget>,
 }
 #[derive(Default)]
 struct Context {
@@ -266,7 +248,7 @@ struct Context {
     _tunnel: Option<super::resources::TunnelLease>,
 }
 impl Site {
-    pub fn load(config: &Config, tunnels: moon_naive_core::policy::Budget) -> Result<Self> {
+    pub fn load(config: &Config, tunnels: mona_core::policy::Budget) -> Result<Self> {
         config.website.validate()?;
         if config.website.routes.is_empty() {
             return Err("website requires a configured reverse-proxy route".into());
@@ -294,7 +276,6 @@ impl Site {
             })
             .collect();
         routes.sort_by_key(|(r, _)| std::cmp::Reverse(r.path_prefix.len()));
-        let stats = Arc::default();
         let endpoint_tunnels = Arc::new(std::sync::RwLock::new(std::collections::HashMap::new()));
         let router = Router {
             config: config.website.clone(),
@@ -302,7 +283,6 @@ impl Site {
             public_name: config.ech.as_ref().map(|ech| ech.public_name.clone()),
             pools: pools.clone(),
             routes,
-            stats: Arc::clone(&stats),
             forward: None,
             tunnels: Some(tunnels),
             listeners: listener_policies(config),
@@ -330,16 +310,14 @@ impl Site {
             endpoint_views: Default::default(),
             idle: Duration::from_secs(config.limits.idle_timeout_secs),
             endpoint_tunnels,
-            #[cfg(test)]
-            stats,
         })
     }
     pub(super) fn endpoint(
         &self,
         name: &str,
-        limits: &moon_naive_core::config::Limits,
+        limits: &mona_core::config::Limits,
         buffers: Arc<super::resources::BufferPool>,
-        tunnels: moon_naive_core::policy::Budget,
+        tunnels: mona_core::policy::Budget,
     ) -> Self {
         self.endpoint_tunnels
             .write()
@@ -357,8 +335,6 @@ impl Site {
             endpoint_views: Default::default(),
             idle: Duration::from_secs(limits.idle_timeout_secs),
             endpoint_tunnels: self.endpoint_tunnels.clone(),
-            #[cfg(test)]
-            stats: self.stats.clone(),
         }
     }
     /// Bound endpoint view retention by the lifetime of this globally cached
@@ -367,9 +343,9 @@ impl Site {
     pub(super) fn cached_endpoint(
         &self,
         name: &str,
-        limits: &moon_naive_core::config::Limits,
+        limits: &mona_core::config::Limits,
         buffers: Arc<super::resources::BufferPool>,
-        tunnels: moon_naive_core::policy::Budget,
+        tunnels: mona_core::policy::Budget,
     ) -> Result<Arc<Self>> {
         let mut views = self
             .endpoint_views
@@ -407,7 +383,6 @@ impl Site {
             public_name: config.ech.as_ref().map(|ech| ech.public_name.clone()),
             pools: vec![],
             routes: vec![],
-            stats: Arc::default(),
             listeners: listener_policies(config),
             endpoint_tunnels: website.endpoint_tunnels.clone(),
             forward: Some(upstream::ForwardOrigin::new(origin, user, egress)?),
@@ -430,8 +405,6 @@ impl Site {
             endpoint_views: Default::default(),
             idle: Duration::from_secs(config.limits.idle_timeout_secs),
             endpoint_tunnels: website.endpoint_tunnels.clone(),
-            #[cfg(test)]
-            stats: Arc::default(),
         })
     }
     pub fn stop_bridge(&self) {
@@ -525,10 +498,6 @@ impl Site {
             task,
             completion,
         }
-    }
-    #[cfg(test)]
-    pub fn stats(&self) -> &Arc<WebStats> {
-        &self.stats
     }
 }
 fn request_header(head: &Head, listener_name: &str) -> Result<RequestHeader> {
@@ -639,7 +608,6 @@ impl ProxyHttp for Router {
         s.req_header_mut()
             .extensions_mut()
             .insert(EndpointAltSvc(alt));
-        self.stats.requests.fetch_add(1, Ordering::Relaxed);
         if matches!(
             s.req_header().version,
             http::Version::HTTP_10 | http::Version::HTTP_11
@@ -930,7 +898,6 @@ impl ProxyHttp for Router {
         ctx: &mut Context,
         mut e: Box<pingora_core::Error>,
     ) -> Box<pingora_core::Error> {
-        self.stats.upstream_failures.fetch_add(1, Ordering::Relaxed);
         if self.forward.is_some() {
             e.set_retry(false);
             return e;
@@ -948,19 +915,12 @@ impl ProxyHttp for Router {
     async fn connected_to_upstream(
         &self,
         _s: &mut Session,
-        reused: bool,
+        _reused: bool,
         _peer: &pingora_core::upstreams::peer::HttpPeer,
         _fd: pingora_core::protocols::UniqueIDType,
         _digest: Option<&pingora_core::protocols::Digest>,
         ctx: &mut Context,
     ) -> pingora_core::Result<()> {
-        if reused {
-            self.stats.upstream_reuses.fetch_add(1, Ordering::Relaxed);
-        } else {
-            self.stats
-                .upstream_connections
-                .fetch_add(1, Ordering::Relaxed);
-        }
         if let Some(pool) = ctx.pool {
             self.pools[pool].succeeded(ctx.origin);
         }
@@ -1026,9 +986,9 @@ pub(super) fn forbidden_trailer(name: &str) -> bool {
 #[cfg(test)]
 mod cache_tests {
     use super::*;
-    use moon_naive_core::policy::Budget;
+    use mona_core::policy::Budget;
 
-    fn forward_origin() -> (Arc<Site>, moon_naive_core::config::Limits, Budget) {
+    fn forward_origin() -> (Arc<Site>, mona_core::config::Limits, Budget) {
         let config = Config::parse(include_str!("../../../config.example.toml")).unwrap();
         let tunnels = Budget::new(config.limits.max_streams).unwrap();
         let website = Site::load(&config, tunnels.clone()).unwrap();

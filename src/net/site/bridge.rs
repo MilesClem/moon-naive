@@ -414,14 +414,14 @@ mod completion_tests {
         use super::super::{Site, bridge::Generations};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let config = moon_naive_core::config::Config::parse(
+        let config = mona_core::config::Config::parse(
             &include_str!("../../../config.example.toml")
                 .replace("127.0.0.1:8080", &addr.to_string()),
         )
         .unwrap();
         let site = Site::load(
             &config,
-            moon_naive_core::policy::Budget::new(config.limits.max_streams).unwrap(),
+            mona_core::policy::Budget::new(config.limits.max_streams).unwrap(),
         )
         .unwrap();
         let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));

@@ -8,7 +8,7 @@
 //! intentionally keep their historical spelling (`moon-naive`, `v4`). Renaming
 //! them would be an incompatible wire change, not a cosmetic one.
 use crate::codec::{Mode, Offer};
-use moon_naive_asm::auth::{KeySet, Sha256, ct_eq_32, format_header, parse_header, zeroize};
+use mona_asm::auth::{KeySet, Sha256, ct_eq_32, format_header, parse_header, zeroize};
 
 /// Human-readable protocol name. Not transmitted.
 pub const PROTOCOL: &str = "mona";
@@ -24,7 +24,7 @@ const RESPONSE_DOMAIN: &[u8] = b"moon-naive/v4/response/200\0";
 
 /// Reports the active runtime-dispatched authentication cryptographic backend.
 pub fn backend_name() -> &'static str {
-    moon_naive_asm::backend_name()
+    mona_asm::backend_name()
 }
 
 /// Only transport adapters can supply the actual TLS exporter and stream ID.

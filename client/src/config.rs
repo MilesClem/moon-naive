@@ -39,10 +39,10 @@ pub struct Config {
     pub ca_file: Option<PathBuf>,
     /// Path of the Chromium native engine (`libmoon_engine.so`). Defaults to
     /// `$MOON_NAIVE_ENGINE`, then the executable's directory, then
-    /// `<executable dir>/../lib/moon-naive/`.
+    /// `<executable dir>/../lib/mona/`.
     #[serde(default)]
     pub engine_library: Option<PathBuf>,
-    /// Base64 ECHConfigList (as printed by `moon-naive ech dns`). When set,
+    /// Base64 ECHConfigList (as printed by `mona ech dns`). When set,
     /// ECH is mandatory: a connection the server does not accept with ECH
     /// fails instead of falling back to a cleartext server name.
     #[serde(default)]
@@ -100,7 +100,7 @@ pub struct Settings {
     pub port: u16,
     pub server_name: String,
     pub listen: SocketAddr,
-    pub credentials: moon_naive_core::auth::Credentials,
+    pub credentials: mona_core::auth::Credentials,
     pub transport: Transport,
     pub ca_file: Option<PathBuf>,
     pub engine_library: Option<PathBuf>,
@@ -127,13 +127,12 @@ impl Config {
         let server_name = self.server_name.clone().unwrap_or_else(|| host.clone());
         if server_name.is_empty()
             || server_name.parse::<std::net::IpAddr>().is_ok()
-            || !moon_naive_core::policy::valid_dns_name(&server_name.to_ascii_lowercase())
+            || !mona_core::policy::valid_dns_name(&server_name.to_ascii_lowercase())
         {
             return Err("server_name must be an ASCII DNS name matching the certificate".into());
         }
-        let credentials =
-            moon_naive_core::auth::Credentials::new(&[(&self.username, &self.password)])
-                .map_err(str::to_owned)?;
+        let credentials = mona_core::auth::Credentials::new(&[(&self.username, &self.password)])
+            .map_err(str::to_owned)?;
         let ech_config_list = match &self.ech_config_list {
             None => None,
             Some(text) => {

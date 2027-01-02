@@ -2,9 +2,9 @@
 # still load). Two-endpoint example: config.dual.example.toml. Destination ACL
 # example: acl.example.toml. Full reference: docs/usage.md.
 #
-#   moon-naive config init /etc/moon-naive/config.toml   # private 0600, never overwrites
-#   moon-naive check /etc/moon-naive/config.toml          # offline preflight
-#   moon-naive serve /etc/moon-naive/config.toml
+#   mona config init /etc/mona/config.toml   # private 0600, never overwrites
+#   mona check /etc/mona/config.toml          # offline preflight
+#   mona serve /etc/mona/config.toml
 #
 # `serve` obtains the first certificate over DNS-01, validates it, starts the
 # listeners, and then renews and hot-reloads automatically (no certbot/cron).
@@ -14,10 +14,10 @@
 # only if IPv6 is really reachable) at the server. Never make the website
 # origin point back at this name.
 domain = "proxy.example.dev"
-# schema_version defaults to 2; state_dir defaults to /var/lib/moon-naive.
+# schema_version defaults to 2; state_dir defaults to /var/lib/mona.
 # state_dir holds the ACME account, certificates and renewal journal. It must
 # persist across restarts and is not a cache.
-# state_dir = "/var/lib/moon-naive"
+# state_dir = "/var/lib/mona"
 
 [[proxy.users]]
 username = "REPLACE_WITH_USERNAME"
@@ -109,7 +109,7 @@ b64_mac_key = "dGVzdC10ZXN0LXRlc3QtdGVzdA"
 # [limits] stays the process-wide ceiling; [listeners.limits] sets endpoint budgets.
 # listeners.bandwidth_bytes_per_sec is a byte-rate limit, not a flow-control window.
 #
-# If the kernel supports BBR, uncomment these. `moon-naive check-transport`
+# If the kernel supports BBR, uncomment these. `mona check-transport`
 # reads back the effective TCP algorithm and windows.
 # [transport]
 # tcp_congestion = "bbr"     # Applied to listeners and outbound sockets; startup fails if missing. Default: system.
@@ -160,7 +160,7 @@ b64_mac_key = "dGVzdC10ZXN0LXRlc3QtdGVzdA"
 # host_header = "origin.example.net" # Default keeps the visitor's Host.
 # http2 = true
 # # tls_server_name = "origin.example.net" # Defaults to each origin's host.
-# # ca_file = "/etc/moon-naive/origin-ca.pem" # Private CA only; always verified.
+# # ca_file = "/etc/mona/origin-ca.pem" # Private CA only; always verified.
 # [[website.routes]]
 # path_prefix = "/"
 # upstream = "app"
@@ -176,10 +176,10 @@ b64_mac_key = "dGVzdC10ZXN0LXRlc3QtdGVzdA"
 # password = "upstream-password"
 #
 # The main file must be mode 0600; the service user owns it and state_dir (0700).
-# Clients: use moon-naive-client (client.example.toml). Upstream NaiveProxy
+# Clients: use mona-client (client.example.toml). Upstream NaiveProxy
 # clients are not compatible with the mona Rupin profile.
 #
-# Destination ACL: set acl_file = "/etc/moon-naive/acl.toml" in the [proxy]
+# Destination ACL: set acl_file = "/etc/mona/acl.toml" in the [proxy]
 # table. The complete private 0600 file must load before startup. Without it,
 # mandatory public-IP and self-connection checks still apply. The ACL can only
 # restrict authenticated proxy destinations further; it cannot open private

@@ -17,7 +17,7 @@ use tokio::{
     time::Sleep,
 };
 
-pub(super) const BURST: usize = moon_naive_asm::server::RATE_BURST;
+pub(super) const BURST: usize = mona_asm::server::RATE_BURST;
 #[derive(Clone, Copy)]
 pub(super) enum Direction {
     Upload,
@@ -34,7 +34,7 @@ impl Direction {
 pub(super) struct Rate {
     bytes_per_second: Option<u64>,
     origin: Instant,
-    buckets: Mutex<[moon_naive_asm::server::RateBucketState; 2]>,
+    buckets: Mutex<[mona_asm::server::RateBucketState; 2]>,
 }
 impl Rate {
     pub fn new(bytes_per_second: Option<u64>) -> Result<Arc<Self>, &'static str> {
@@ -46,8 +46,8 @@ impl Rate {
             bytes_per_second,
             origin,
             buckets: Mutex::new([
-                moon_naive_asm::server::RateBucketState::new(0),
-                moon_naive_asm::server::RateBucketState::new(0),
+                mona_asm::server::RateBucketState::new(0),
+                mona_asm::server::RateBucketState::new(0),
             ]),
         }))
     }
@@ -90,7 +90,7 @@ impl Rate {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
         let bucket = &mut buckets[direction.index()];
-        match moon_naive_asm::server::rate_try_reserve(bucket, rate, now_ns, wanted, exact) {
+        match mona_asm::server::rate_try_reserve(bucket, rate, now_ns, wanted, exact) {
             Ok(reserved) => Ok(Grant {
                 rate: Some(self.clone()),
                 direction,
@@ -123,7 +123,7 @@ impl Drop for Grant {
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner());
             let bucket = &mut buckets[self.direction.index()];
-            moon_naive_asm::server::rate_refund(bucket, self.reserved);
+            mona_asm::server::rate_refund(bucket, self.reserved);
         }
     }
 }

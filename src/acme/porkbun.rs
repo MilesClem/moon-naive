@@ -44,12 +44,12 @@ pub struct Porkbun {
     credentials: Credentials,
     nameservers: Option<Vec<String>>,
     api_base: String,
-    propagation: moon_naive_core::config::DnsPropagation,
+    propagation: mona_core::config::DnsPropagation,
     doh_endpoints: Vec<String>,
 }
 impl Porkbun {
     pub fn new(http: Http, zone: &str, credentials: Credentials) -> Result<Self> {
-        if !moon_naive_core::policy::valid_dns_name(zone) || !zone.contains('.') {
+        if !mona_core::policy::valid_dns_name(zone) || !zone.contains('.') {
             return Err("invalid Porkbun DNS zone".into());
         }
         Ok(Self {
@@ -58,13 +58,13 @@ impl Porkbun {
             credentials,
             nameservers: None,
             api_base: "https://api.porkbun.com/api/json/v3".into(),
-            propagation: moon_naive_core::config::DnsPropagation::Strict,
+            propagation: mona_core::config::DnsPropagation::Strict,
             doh_endpoints: Vec::new(),
         })
     }
     pub fn with_propagation(
         mut self,
-        mode: moon_naive_core::config::DnsPropagation,
+        mode: mona_core::config::DnsPropagation,
         doh_endpoints: Vec<String>,
     ) -> Self {
         self.propagation = mode;
@@ -121,7 +121,7 @@ impl Porkbun {
                 .ok_or("invalid Porkbun nameserver")?
                 .trim_end_matches('.')
                 .to_ascii_lowercase();
-            if !moon_naive_core::policy::valid_dns_name(&host) || !host.ends_with(".porkbun.com") {
+            if !mona_core::policy::valid_dns_name(&host) || !host.ends_with(".porkbun.com") {
                 return Err(
                     "domain is not delegated to Porkbun DNS; registrar alone is insufficient"
                         .into(),
@@ -209,7 +209,7 @@ impl DnsProvider for Porkbun {
     }
     async fn propagated(&mut self, lease: &Lease) -> Result<bool> {
         self.relative(lease)?;
-        if self.propagation == moon_naive_core::config::DnsPropagation::Doh {
+        if self.propagation == mona_core::config::DnsPropagation::Doh {
             if super::dns::doh_txt(&self.http, &self.doh_endpoints, &lease.name, &lease.value)
                 .await?
             {
@@ -226,9 +226,9 @@ impl DnsProvider for Porkbun {
         }
         let servers = self.nameservers.as_ref().unwrap();
         let required = match self.propagation {
-            moon_naive_core::config::DnsPropagation::Strict => servers.len(),
-            moon_naive_core::config::DnsPropagation::Quorum => (servers.len() / 2) + 1,
-            moon_naive_core::config::DnsPropagation::Doh => unreachable!(),
+            mona_core::config::DnsPropagation::Strict => servers.len(),
+            mona_core::config::DnsPropagation::Quorum => (servers.len() / 2) + 1,
+            mona_core::config::DnsPropagation::Doh => unreachable!(),
         };
         let mut confirmed = 0usize;
         for host in servers {
@@ -265,7 +265,7 @@ impl DnsProvider for Porkbun {
                 if confirmed >= required {
                     return Ok(true);
                 }
-            } else if self.propagation == moon_naive_core::config::DnsPropagation::Strict {
+            } else if self.propagation == mona_core::config::DnsPropagation::Strict {
                 super::dns::check_confirmed(
                     &self.records(lease).await?,
                     lease,
@@ -331,7 +331,7 @@ mod tests {
         Lease {
             name: "_acme-challenge.proxy.example.dev".into(),
             value: "challenge-value".into(),
-            marker: "moon-naive-unique-intent".into(),
+            marker: "mona-unique-intent".into(),
             record_id: None,
             borrowed: false,
             ..Lease::default()
@@ -356,7 +356,7 @@ mod tests {
                         "/domain/getNs/example.dev"=>json!({"status":"SUCCESS","ns":["curitiba.ns.porkbun.com","salvador.ns.porkbun.com"]}),
                         "/dns/retrieveByNameType/example.dev/TXT/_acme-challenge.proxy"=>json!({"status":"SUCCESS","records":*records.lock().unwrap()}),
                         "/dns/create/example.dev"=>{
-                            assert_eq!(request.headers()["Idempotency-Key"],"moon-naive-unique-intent");
+                            assert_eq!(request.headers()["Idempotency-Key"],"mona-unique-intent");
                             assert_eq!(body["name"],"_acme-challenge.proxy");
                             assert_eq!(body["type"],"TXT");assert_eq!(body["ttl"],600);
                             *creates.lock().unwrap()+=1;

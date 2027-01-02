@@ -65,12 +65,12 @@ pub const PROXY_HEADERS: &[&str] = &[
     "padding-type-reply",
 ];
 pub fn is_proxy_header(name: &str) -> bool {
-    moon_naive_asm::server::is_proxy_header(name)
+    mona_asm::server::is_proxy_header(name)
 }
 /// Match names as a CGI-style environment would. Use only when stripping
 /// untrusted metadata, never to accept aliases as authentication credentials.
 pub fn normalized_header_eq(name: &str, field: &str) -> bool {
-    moon_naive_asm::server::normalized_header_eq(name, field)
+    mona_asm::server::normalized_header_eq(name, field)
 }
 
 impl RequestHead<'_> {

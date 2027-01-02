@@ -1,6 +1,6 @@
 //! Per-socket TCP policy. Never changes host sysctls or loads kernel modules.
 use super::Result;
-use moon_naive_core::config::{Config, TcpCongestion};
+use mona_core::config::{Config, TcpCongestion};
 
 /// Set the listener's policy before bind/listen so children inherit BBR even
 /// while waiting in the accept queue. Kernel TCP buffer autotuning is retained.
@@ -290,7 +290,7 @@ mod tests {
         let stats = std::sync::Arc::new(super::super::Stats::default());
         let mut egress = super::super::egress::Egress::new(&config, stats).unwrap();
         egress.test_target = Some(address);
-        let authority = moon_naive_core::policy::Authority::parse("example.com:443").unwrap();
+        let authority = mona_core::policy::Authority::parse("example.com:443").unwrap();
         let target = egress.dial(&authority).await.unwrap();
         assert!(is_bbr(
             &socket2::SockRef::from(target.tcp().unwrap())

@@ -214,7 +214,7 @@ fn endpoint_tls(
     certs: &[X509],
     key: &PKey<boring::pkey::Private>,
     ech: Option<&EchMaterial>,
-    endpoint: &moon_naive_core::config::Endpoint,
+    endpoint: &mona_core::config::Endpoint,
 ) -> Result<EndpointTls> {
     let profile = &TransportProfile::for_endpoint(config, endpoint)?;
     let h1_enabled = endpoint.listener.h1;
@@ -277,7 +277,7 @@ fn endpoint_tls(
     // shared DCID, so it is never evicted, and the path table is capped by the
     // local active_connection_id_limit. A limit of 2 therefore survives only one
     // rebinding per connection. This bounded value survives
-    // NAT_REBINDINGS_PER_CONNECTION rebindings; afterwards the connection idles out
+    // QUIC_PATH_LIMIT - 1 rebindings; afterwards the connection idles out
     // and clients reconnect.
     h3.set_disable_active_migration(true);
     h3.set_active_connection_id_limit(QUIC_PATH_LIMIT);
@@ -288,9 +288,6 @@ fn endpoint_tls(
 }
 /// Per-connection cap on QUIC paths (and on stored peer connection IDs).
 pub(super) const QUIC_PATH_LIMIT: u64 = 8;
-/// Passive NAT rebindings a single H3 connection is guaranteed to survive.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(super) const NAT_REBINDINGS_PER_CONNECTION: u64 = QUIC_PATH_LIMIT - 1;
 impl Generation {
     pub(super) fn h2_for(&self, index: usize) -> Result<&SslAcceptor> {
         if index == 0 {
@@ -644,8 +641,8 @@ fn h3_settings(
         quiche::Config::with_boring_ssl_ctx_builder(quiche::PROTOCOL_VERSION, builder)?;
     config.set_application_protos(&[b"h3"])?;
     config.set_cc_algorithm(match profile.quic_congestion() {
-        moon_naive_core::config::QuicCongestion::Cubic => quiche::CongestionControlAlgorithm::CUBIC,
-        moon_naive_core::config::QuicCongestion::Bbr2 => {
+        mona_core::config::QuicCongestion::Cubic => quiche::CongestionControlAlgorithm::CUBIC,
+        mona_core::config::QuicCongestion::Bbr2 => {
             quiche::CongestionControlAlgorithm::Bbr2Gcongestion
         }
     });
@@ -739,8 +736,7 @@ mod tests {
     #[test]
     fn shared_profile_constructs_a_real_quiche_config() {
         let config =
-            moon_naive_core::config::Config::parse(include_str!("../../config.example.toml"))
-                .unwrap();
+            mona_core::config::Config::parse(include_str!("../../config.example.toml")).unwrap();
         let profile = TransportProfile::from_config(&config).unwrap();
         let builder = boring::ssl::SslContextBuilder::new(boring::ssl::SslMethod::tls()).unwrap();
         let _config = h3_settings(builder, &profile).unwrap();

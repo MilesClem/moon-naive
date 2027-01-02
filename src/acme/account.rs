@@ -2,7 +2,7 @@
 use super::persist::read_private;
 use super::{Result, crypto::CRYPTO, http::Http, persist::Journal};
 use instant_acme::{Account, Key};
-use moon_naive_core::config::Config;
+use mona_core::config::Config;
 use rustls_pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -11,7 +11,7 @@ pub(super) struct AccountClient {
     http: Http,
     contact: String,
     eab_file: Option<PathBuf>,
-    eab_inline: Option<moon_naive_core::config::EabCredentials>,
+    eab_inline: Option<mona_core::config::EabCredentials>,
     eab_required: bool,
 }
 impl AccountClient {
@@ -26,7 +26,7 @@ impl AccountClient {
     }
     pub fn for_fallback(
         config: &Config,
-        fallback: &moon_naive_core::config::FallbackAcme,
+        fallback: &mona_core::config::FallbackAcme,
         http: Http,
     ) -> Self {
         Self {
@@ -160,7 +160,7 @@ mod tests {
     }
 }
 
-pub use moon_naive_core::config::EabCredentials as Credentials;
+pub use mona_core::config::EabCredentials as Credentials;
 
 pub fn load_credentials(path: &Path) -> Result<Credentials> {
     let value: Credentials = crate::acme::persist::load_toml(path, 32768)?;

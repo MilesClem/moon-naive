@@ -92,7 +92,7 @@ fn audit_native() -> Result<()> {
     let args = vec![
         "tree",
         "--package",
-        "moon-naive",
+        "mona",
         "--locked",
         "--edges",
         "normal",
@@ -157,11 +157,11 @@ fn verify(target: Option<&str>) -> Result<()> {
         vec![
             "fmt",
             "-p",
-            "moon-naive",
+            "mona",
             "-p",
-            "moon-naive-core",
+            "mona-core",
             "-p",
-            "moon-naive-asm",
+            "mona-asm",
             "-p",
             "xtask",
             "--",
@@ -177,7 +177,7 @@ fn verify(target: Option<&str>) -> Result<()> {
             "warnings",
         ],
         vec!["test", "--workspace", "--locked"],
-        vec!["build", "--package", "moon-naive", "--release", "--locked"],
+        vec!["build", "--package", "mona", "--release", "--locked"],
     ] {
         if args[0] != "fmt"
             && let Some(target) = target

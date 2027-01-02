@@ -4,10 +4,10 @@
 
 ```
 src/            server (moon-naive): runtime, CLI, net/, acme/
-core/           pure protocol, policy and configuration logic (moon-naive-core)
-core/asm/       unified isolated x86_64 assembly crate for auth, codec, and policy (moon-naive-asm)
-client/         first-party client (moon-naive-client)
-engine/         Chromium native engine: pin, chromium.patch, args.gn, src/ overlay, bridge/ (moon-naive-engine crate)
+core/           pure protocol, policy and configuration logic (mona-core)
+core/asm/       unified isolated x86_64 assembly crate for auth, codec, and policy (mona-asm)
+client/         first-party client (mona-client)
+engine/         Chromium native engine: pin, chromium.patch, args.gn, src/ overlay, bridge/ (mona-engine crate)
 tools/xtask/    verification, audits, engine build, packaging (cargo xtask …)
 vendor/         locally patched Pingora (trimmed to 11 used crates) and instant-acme
 deploy/         systemd and OpenRC units
@@ -24,9 +24,9 @@ carries a safety comment.
 
 | Concept | Name | Forms in code |
 | --- | --- | --- |
-| Project | Moon-naive | crates `moon-naive`, `moon-naive-core`, `moon-naive-client`; binaries `moon-naive`, `moon-naive-client`; paths `/etc/moon-naive`, `/var/lib/moon-naive` |
-| Protocol | mona | `moon_naive_core::auth::PROTOCOL` |
-| Profile | Rupin (formerly "revision 4") | `moon_naive_core::auth::PROFILE` |
+| Project | Moon-naive | crates `mona`, `mona-core`, `mona-client`; binaries `mona`, `mona-client`; paths `/etc/mona`, `/var/lib/mona` |
+| Protocol | mona | `mona_core::auth::PROTOCOL` |
+| Profile | Rupin (formerly "revision 4") | `mona_core::auth::PROFILE` |
 
 The Rupin wire labels (`SCHEME`, `EXPORTER_LABEL`, and the key, request and
 response domains in `core/src/auth.rs`) keep their historical byte values on
@@ -56,7 +56,7 @@ All project-owned application logic is Rust. Non-Rust tracked files outside
 | --- | --- | --- |
 | `Cargo.toml`, `*/Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/config.toml` | Build system | Required |
 | `config.example.toml`, `config.dual.example.toml`, `acl.example.toml`, `client.example.toml` | Configuration templates | Required; parsed by tests |
-| `deploy/*.service`, `deploy/moon-naive.openrc` | Platform integration | Required |
+| `deploy/*.service`, `deploy/mona.openrc` | Platform integration | Required |
 | `.github/workflows/server.yml` | CI | Required |
 | `engine/chromium.patch`, `engine/src/**` (C++), `engine/args.gn`, `engine/UPSTREAM_REVISION`, `engine/CHROMIUM_VERSION`, `engine/LICENSE.chromium` | Chromium native engine | Required; see below |
 | `core/asm/src/asm/*.S` | x86_64 assembly kernels | Required; compiled via `global_asm!` |
@@ -125,15 +125,15 @@ their standalone lockfiles are ignored by Git.
 cargo xtask verify
 cargo xtask check-elf /path/to/validated-musl-binary
 cargo xtask dist /path/to/validated-musl-binary /outside/dist
-cargo build --release --locked -p moon-naive-client          # x86_64-unknown-linux-gnu
-cargo xtask dist-client target/release/moon-naive-client /path/to/libmoon_engine.so /outside/dist
+cargo build --release --locked -p mona-client          # x86_64-unknown-linux-gnu
+cargo xtask dist-client target/release/mona-client /path/to/libmoon_engine.so /outside/dist
 cargo xtask source /outside/source HEAD
 ```
 
-The client archive holds `bin/moon-naive-client`,
-`lib/moon-naive/libmoon_engine.so`, the engine's pin, patch and flags, the
+The client archive holds `bin/mona-client`,
+`lib/mona/libmoon_engine.so`, the engine's pin, patch and flags, the
 Chromium license and the client's Rust dependency notices. CI builds it as
-the `moon-naive-client-x86_64-unknown-linux-gnu` artifact.
+the `mona-client-x86_64-unknown-linux-gnu` artifact.
 
 `source` packages only committed bytes of an explicit revision (rejecting
 dirty trees, symbolic links and submodules), preserves executable bits,
@@ -179,10 +179,10 @@ missing, duplicated or corrupt confirmation (for the client's interop tests).
 ### Measurements
 
 ```sh
-cargo test --release --locked -p moon-naive-asm bench_all_asm -- --ignored --nocapture
+cargo test --release --locked -p mona-asm bench_all_asm -- --ignored --nocapture
 cargo xtask interop --engine <libmoon_engine.so> --release --bench
-cargo test --release --locked -p moon-naive --lib site::bench -- --ignored --nocapture --test-threads=1
-cargo test --release --locked -p moon-naive --lib benchmark_h3_receive_windows -- --ignored --nocapture --test-threads=1
+cargo test --release --locked -p mona --lib site::bench -- --ignored --nocapture --test-threads=1
+cargo test --release --locked -p mona --lib benchmark_h3_receive_windows -- --ignored --nocapture --test-threads=1
 ```
 
 All numbers below are loopback numbers for one environment (release build,

@@ -1,7 +1,7 @@
 use std::net::{IpAddr, Ipv6Addr};
 
 pub fn valid_dns_name(s: &str) -> bool {
-    moon_naive_asm::policy::valid_dns_name(s)
+    mona_asm::policy::valid_dns_name(s)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,10 +57,10 @@ pub fn allows_ip(ip: IpAddr, own_addresses: &[IpAddr]) -> bool {
         return false;
     }
     match ip {
-        IpAddr::V4(v) => moon_naive_asm::policy::ipv4_is_public(u32::from(v)),
+        IpAddr::V4(v) => mona_asm::policy::ipv4_is_public(u32::from(v)),
         IpAddr::V6(v) => {
             let s = v.segments();
-            moon_naive_asm::policy::ipv6_is_public(s[0], s[1])
+            mona_asm::policy::ipv6_is_public(s[0], s[1])
         }
     }
 }
@@ -165,7 +165,7 @@ impl Budget {
         Ok(child)
     }
     pub fn acquire(&self) -> Option<Permit> {
-        if !moon_naive_asm::policy::budget_try_acquire(&self.shared.active, self.shared.maximum) {
+        if !mona_asm::policy::budget_try_acquire(&self.shared.active, self.shared.maximum) {
             return None;
         }
         let mut permit = Permit {
@@ -185,7 +185,7 @@ impl Budget {
 }
 impl Drop for Permit {
     fn drop(&mut self) {
-        moon_naive_asm::policy::budget_release(&self.shared.active);
+        mona_asm::policy::budget_release(&self.shared.active);
     }
 }
 #[cfg(test)]

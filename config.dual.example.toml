@@ -2,11 +2,11 @@
 # accept the CA terms explicitly, and install as a service-owned 0600 file.
 # See docs/usage.md. This shares one certificate manager and one user database.
 domain = "proxy.example.dev"
-state_dir = "/var/lib/moon-naive"
+state_dir = "/var/lib/mona"
 
 [proxy]
 # Optional administrator-owned private TOML (see acl.example.toml):
-# acl_file = "/etc/moon-naive/acl.toml"
+# acl_file = "/etc/mona/acl.toml"
 
 [[proxy.users]]
 username = "REPLACE_WITH_USERNAME"
